@@ -63,8 +63,19 @@
       {
         "group": "Getting Started",
         "pages": [
-          "index",
-          "quickstart"
+          "docs/overview",
+          "docs/definitions",
+          "docs/site-guide"
+        ]
+      },
+      {
+        "group": "Rules & Mechanics",
+        "pages": [
+          "docs/scoring-and-forfeits",
+          "docs/level-0",
+          "docs/level-1",
+          "docs/level-2",
+          "docs/torture-blackjack-rules"
         ]
       }
     ]

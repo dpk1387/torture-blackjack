@@ -1,3 +1,8 @@
+---
+title: "Complete Rulebook (Single Page)"
+description: "Consolidated all-in-one reference covering Core Definitions, Scoring & Forfeits, Levels 0–2, Strategy Notes, and Go Mode status."
+---
+
 # Torture Blackjack — Official Rules (Levels 0–2)
 
 Welcome to **Torture Blackjack**, a competitive twist on Blackjack where the goal is to keep your score as low as possible and avoid triggering table Forfeits.
