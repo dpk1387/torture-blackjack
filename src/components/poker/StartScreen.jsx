@@ -381,17 +381,17 @@ export default function StartScreen() {
                 {
                   level: 0,
                   title: 'Level 0 Score Sheet',
-                  desc: 'Head-to-head vs Dealer · Blackjack (=-1), Push (=0), Loss/Bust (+1)',
+                  desc: 'Head-to-head vs Dealer · Blackjack (=-1, beats 3+-card 21), Push (=0), Loss/Bust (+1)',
                 },
                 {
                   level: 1,
                   title: 'Level 1 Score Sheet',
-                  desc: 'All-table scoring · Splits, Forfeits (LFS), BJ (=-2), Win (=-1), Push (=0), Loss/Bust (+1)',
+                  desc: 'All-table scoring · Fold (0), Splits, Forfeits (LFS), BJ (=-2), Win (=-1), Push (=0), Loss/Bust (+1), Score + FP ranking',
                 },
                 {
                   level: 2,
                   title: 'Level 2 Score Sheet',
-                  desc: 'Abs + Rel scoring, Standard Floor (-3), Breakthroughs, Quad Splits, HFS, & double-entry guards',
+                  desc: 'Abs + Rel scoring, Fold (0), Push (+0), Negative Floor (-3), Breakthroughs, Quad Splits, HFS reset, FP-first ranking',
                 },
               ].map((item) => (
                 <div

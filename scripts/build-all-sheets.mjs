@@ -123,7 +123,7 @@ async function buildLevel0() {
   wb.calcProperties.fullCalcOnLoad = true;
 
   const ov = wb.addWorksheet('Overview', { views: [{ state: 'frozen', ySplit: 2 }] });
-  ov.mergeCells('B1:M1');
+  ov.mergeCells('B1:L1');
   ov.getCell('B1').value = 'Torture Blackjack — Level 0 Score Sheet';
   applyStyle(ov.getCell('B1'), { font: FONT_TITLE, alignment: { horizontal: 'left', vertical: 'middle' } });
   ov.getRow(1).height = 26;
@@ -144,7 +144,7 @@ async function buildLevel0() {
     applyStyle(ov.getCell(r, 4), { font: FONT_BOLD, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
   });
 
-  const ovHeaders = ['Player', 'Rank', 'Score', 'Blackjack', 'Push', 'Win', 'Loss', 'Bust'];
+  const ovHeaders = ['Player', 'Rank', 'Score', 'Blackjack', 'Push', 'Loss', 'Bust'];
   ovHeaders.forEach((title, idx) => {
     const c = ov.getCell(2, 6 + idx);
     c.value = title;
@@ -170,7 +170,6 @@ async function buildLevel0() {
       { formula: sumCol('G') },
       { formula: sumCol('I') },
       { formula: sumCol('J') },
-      { formula: sumCol('K') },
     ];
     rowData.forEach((val, idx) => {
       const c = ov.getCell(r, 6 + idx);
@@ -180,18 +179,18 @@ async function buildLevel0() {
     ov.getRow(r).height = 21;
   }
 
-  ov.mergeCells('B12:M12');
+  ov.mergeCells('B12:L12');
   ov.getCell('B12').value = 'Level 0 Rules Summary';
   applyStyle(ov.getCell('B12'), { font: FONT_HEADER, fill: FILL_HEADER, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle' } });
   const notes = [
     ['Head-to-Head vs Dealer', 'Players compete strictly against the Dealer. Lower scores are better.'],
-    ['Scoring', 'Blackjack: =-1 (resets score to -1) · Push: =0 (resets score to 0) · Win: +0 · Loss: +1 · Bust: +1.'],
+    ['Scoring', 'Blackjack: =-1 (resets to -1; natural BJ beats 3+-card 21) · Push: =0 (resets to 0; tie or beat Dealer without BJ) · Loss: +1 · Bust: +1.'],
     ['No Double Entry', 'Enter 1 in only one outcome column per player per round (leave unused cells blank).'],
   ];
   notes.forEach(([title, desc], idx) => {
     const r = 13 + idx;
     ov.mergeCells(r, 2, r, 4);
-    ov.mergeCells(r, 5, r, 13);
+    ov.mergeCells(r, 5, r, 12);
     ov.getCell(r, 2).value = title;
     ov.getCell(r, 5).value = desc;
     applyStyle(ov.getCell(r, 2), { font: FONT_BOLD, fill: FILL_TOTAL, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle' } });
@@ -199,11 +198,11 @@ async function buildLevel0() {
     ov.getRow(r).height = 22;
   });
 
-  const ovWidths = { 1: 3, 2: 18, 3: 10, 4: 10, 5: 3, 6: 12, 7: 10, 8: 10, 9: 12, 10: 10, 11: 10, 12: 10, 13: 10 };
+  const ovWidths = { 1: 3, 2: 18, 3: 10, 4: 10, 5: 3, 6: 12, 7: 10, 8: 10, 9: 12, 10: 10, 11: 10, 12: 10 };
   Object.entries(ovWidths).forEach(([col, w]) => { ov.getColumn(Number(col)).width = w; });
 
   const lr = wb.addWorksheet('Live Rounds', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }] });
-  addScoreboardStrip(lr, 'L', false);
+  addScoreboardStrip(lr, 'K', false);
 
   lr.mergeCells('A3:E3');
   lr.getCell('A3').value = 'ROUND & PLAYER STATUS';
@@ -213,7 +212,7 @@ async function buildLevel0() {
   lr.getCell('F3').value = 'ABSOLUTE (=) · Resolves 1st';
   applyStyle(lr.getCell('F3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_ABS, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
 
-  lr.mergeCells('I3:L3');
+  lr.mergeCells('I3:K3');
   lr.getCell('I3').value = 'RELATIVE (+/-) · Resolves 2nd';
   applyStyle(lr.getCell('I3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_REL, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
   lr.getRow(3).height = 20;
@@ -227,7 +226,6 @@ async function buildLevel0() {
     { header: 'Blackjack (=-1)', width: 16, group: 'abs' },
     { header: 'Push (=0)', width: 12, group: 'abs' },
     { header: 'Abs Score', width: 13, group: 'yellow' },
-    { header: 'Win (+0)', width: 11, group: 'rel' },
     { header: 'Loss (+1)', width: 12, group: 'rel' },
     { header: 'Bust (+1)', width: 12, group: 'rel' },
     { header: 'Rel Score', width: 13, group: 'yellow' },
@@ -250,11 +248,11 @@ async function buildLevel0() {
       const prevRow = r - MAX_PLAYERS;
       const prevScore = roundNum === 1 ? '0' : `IF(ISNUMBER(D${prevRow}),D${prevRow},0)`;
       const inactive = `B${r}>Overview!$D$3`;
-      const hasInput = `COUNT(F${r}:G${r},I${r}:K${r})>0`;
+      const hasInput = `COUNT(F${r}:G${r},I${r}:J${r})>0`;
 
       const absFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(N(F${r})>0,-1,IF(N(G${r})>0,0,"")))`;
-      const relFormula = `IF(OR(${inactive},NOT(${hasInput})),"",N(J${r})+N(K${r}))`;
-      const scoreFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(ISNUMBER(H${r}),H${r},${prevScore})+IF(ISNUMBER(L${r}),L${r},0))`;
+      const relFormula = `IF(OR(${inactive},NOT(${hasInput})),"",N(I${r})+N(J${r}))`;
+      const scoreFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(ISNUMBER(H${r}),H${r},${prevScore})+IF(ISNUMBER(K${r}),K${r},0))`;
       const dealerFormula = `IF(${inactive},"",MOD(A${r}-B${r},Overview!$D$3)=0)`;
       const playerFormula = `IF(${inactive},"—",INDEX(Overview!$F$3:$F$10,B${r}))`;
 
@@ -267,7 +265,6 @@ async function buildLevel0() {
         null,
         null,
         { formula: absFormula },
-        null,
         null,
         null,
         { formula: relFormula },
@@ -284,12 +281,12 @@ async function buildLevel0() {
           alignment: { horizontal: 'center', vertical: 'middle' },
         });
       });
-      // Single-outcome prevention across F:G,I:K
-      [6, 7, 9, 10, 11].forEach((col) => {
+      // Single-outcome prevention across F:G,I:J
+      [6, 7, 9, 10].forEach((col) => {
         lr.getCell(r, col).dataValidation = {
           type: 'custom',
           allowBlank: true,
-          formulae: [`COUNT($F${r}:$G${r},$I${r}:$K${r})<=1`],
+          formulae: [`COUNT($F${r}:$G${r},$I${r}:$J${r})<=1`],
           showErrorMessage: true,
           errorStyle: 'stop',
           errorTitle: 'Double Entry Blocked',
@@ -301,7 +298,7 @@ async function buildLevel0() {
   }
 
   lr.addConditionalFormatting({
-    ref: `A${DATA_START_ROW}:L${DATA_END_ROW}`,
+    ref: `A${DATA_START_ROW}:K${DATA_END_ROW}`,
     rules: [
       {
         type: 'expression',
@@ -324,7 +321,7 @@ async function buildLevel1() {
   wb.calcProperties.fullCalcOnLoad = true;
 
   const ov = wb.addWorksheet('Overview', { views: [{ state: 'frozen', ySplit: 2 }] });
-  ov.mergeCells('B1:O1');
+  ov.mergeCells('B1:P1');
   ov.getCell('B1').value = 'Torture Blackjack — Level 1 Score Sheet';
   applyStyle(ov.getCell('B1'), { font: FONT_TITLE, alignment: { horizontal: 'left', vertical: 'middle' } });
   ov.getRow(1).height = 26;
@@ -345,7 +342,7 @@ async function buildLevel1() {
     applyStyle(ov.getCell(r, 4), { font: FONT_BOLD, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
   });
 
-  const ovHeaders = ['Player', 'Rank', 'FS', 'Score', 'Final', 'Blackjack', 'Win', 'Push', 'Loss', 'Bust'];
+  const ovHeaders = ['Player', 'Rank', 'FP', 'Score', 'Final', 'Blackjack', 'Win', 'Push', 'Loss', 'Bust', 'Fold'];
   ovHeaders.forEach((title, idx) => {
     const c = ov.getCell(2, 6 + idx);
     c.value = title;
@@ -370,11 +367,12 @@ async function buildLevel1() {
       { formula: `IF(${seatIdx}>$D$4,"-",SUMIFS(${fpRange},${seatRange},${seatIdx}))` },
       { formula: `IF(${seatIdx}>$D$4,"-",IF(${playedCount}=0,0,INDEX(${scoreRange},${latestIdx})))` },
       { formula: `IF(${seatIdx}>$D$4,"-",H${r}+I${r})` },
-      { formula: sumCol('H') },
       { formula: sumCol('I') },
       { formula: sumCol('J') },
-      { formula: sumCol('L') },
+      { formula: sumCol('K') },
       { formula: sumCol('M') },
+      { formula: sumCol('N') },
+      { formula: sumCol('H') },
     ];
     rowData.forEach((val, idx) => {
       const c = ov.getCell(r, 6 + idx);
@@ -384,42 +382,42 @@ async function buildLevel1() {
     ov.getRow(r).height = 21;
   }
 
-  ov.mergeCells('B12:O12');
+  ov.mergeCells('B12:P12');
   ov.getCell('B12').value = 'Level 1 Rules Summary';
   applyStyle(ov.getCell('B12'), { font: FONT_HEADER, fill: FILL_HEADER, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle' } });
   const notes = [
-    ['1. Absolute (=) First', 'Blackjack: =-2 per BJ · Win: =-1 per Win · Push: =0 (Push does not apply if BJ or Win applies).'],
-    ['2. Relative (+/-) Second', 'Loss: +1 per Loss · Bust: +1 per Bust (applies on top of Absolute score, including after Splits).'],
-    ['Forfeits', 'Reaching >= LFS arms a Forfeit; resetting <= 0 triggers it and adds Forfeit Points (1st = 1, 2nd = 2, ...).'],
+    ['Fold (0) & Junk-Blind', 'Enter 1 in Fold (0) to exit at 0 change (carries Score & Armed forward). Cannot fold as Dealer or with negative score; causes Junk-Blind next round.'],
+    ['1. Abs (=) & 2. Rel (+)', 'Blackjack: =-2 per BJ · Win: =-1 per Win · Push: =0 (Push skipped if BJ or Win applies) · Loss: +1 · Bust: +1.'],
+    ['Forfeits & Ranking', 'Ranked by FP + Score sum (lower FP breaks ties). Reaching >= LFS arms a Forfeit; returning <= 0 triggers it and adds cumulative FP (e.g. 1 + 2 + 3 = 6 FP).'],
   ];
   notes.forEach(([title, desc], idx) => {
     const r = 13 + idx;
     ov.mergeCells(r, 2, r, 4);
-    ov.mergeCells(r, 5, r, 15);
+    ov.mergeCells(r, 5, r, 16);
     ov.getCell(r, 2).value = title;
     ov.getCell(r, 5).value = desc;
     applyStyle(ov.getCell(r, 2), { font: FONT_BOLD, fill: FILL_TOTAL, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle' } });
     applyStyle(ov.getCell(r, 5), { font: FONT_MUTED, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle', wrapText: true } });
-    ov.getRow(r).height = 22;
+    ov.getRow(r).height = 24;
   });
 
-  const ovWidths = { 1: 3, 2: 18, 3: 10, 4: 10, 5: 3, 6: 12, 7: 8, 8: 8, 9: 9, 10: 9, 11: 11, 12: 9, 13: 9, 14: 9, 15: 9 };
+  const ovWidths = { 1: 3, 2: 20, 3: 10, 4: 10, 5: 3, 6: 12, 7: 8, 8: 8, 9: 9, 10: 9, 11: 11, 12: 9, 13: 9, 14: 9, 15: 9, 16: 9 };
   Object.entries(ovWidths).forEach(([col, w]) => { ov.getColumn(Number(col)).width = w; });
 
   const lr = wb.addWorksheet('Live Rounds', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }] });
-  addScoreboardStrip(lr, 'N', true);
+  addScoreboardStrip(lr, 'O', true);
 
-  lr.mergeCells('A3:G3');
+  lr.mergeCells('A3:H3');
   lr.getCell('A3').value = 'ROUND & PLAYER STATUS';
   applyStyle(lr.getCell('A3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_CORE, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
 
-  lr.mergeCells('H3:K3');
-  lr.getCell('H3').value = 'ABSOLUTE (=) · Resolves 1st (Enter numbers)';
-  applyStyle(lr.getCell('H3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_ABS, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
+  lr.mergeCells('I3:L3');
+  lr.getCell('I3').value = 'ABSOLUTE (=) · Resolves 1st (Enter numbers)';
+  applyStyle(lr.getCell('I3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_ABS, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
 
-  lr.mergeCells('L3:N3');
-  lr.getCell('L3').value = 'RELATIVE (+/-) · Resolves 2nd (Enter numbers)';
-  applyStyle(lr.getCell('L3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_REL, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
+  lr.mergeCells('M3:O3');
+  lr.getCell('M3').value = 'RELATIVE (+/-) · Resolves 2nd (Enter numbers)';
+  applyStyle(lr.getCell('M3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_REL, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
   lr.getRow(3).height = 20;
 
   const colDefs = [
@@ -430,6 +428,7 @@ async function buildLevel1() {
     { header: 'Dealer?', width: 10, group: 'core' },
     { header: 'Armed?', width: 10, group: 'core' },
     { header: 'FP', width: 8, group: 'yellow' },
+    { header: 'Fold (0)', width: 10, group: 'core' },
     { header: 'Blackjack (=-2)', width: 16, group: 'abs' },
     { header: 'Win (=-1)', width: 12, group: 'abs' },
     { header: 'Push (=0)', width: 12, group: 'abs' },
@@ -458,20 +457,20 @@ async function buildLevel1() {
       const prevArmed = roundNum === 1 ? 'FALSE' : `IF(F${prevRow}=TRUE,TRUE,FALSE)`;
       const prevFPCount = roundNum === 1 ? '0' : `COUNTIFS($B$${DATA_START_ROW}:B${r - 1},B${r},$G$${DATA_START_ROW}:G${r - 1},">0")`;
       const inactive = `B${r}>Overview!$D$4`;
-      const hasInput = `COUNT(H${r}:J${r},L${r}:M${r})>0`;
+      const hasInput = `OR(N(H${r})>0,COUNT(I${r}:K${r},M${r}:N${r})>0)`;
 
-      // Level 1 Priority Rule: if BJ or Win applies, Push does not apply; BJ (=-2 each) + Win (=-1 each)
-      const absFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(OR(N(H${r})>0,N(I${r})>0),-2*N(H${r})-N(I${r}),IF(N(J${r})>0,0,"")))`;
-      const relFormula = `IF(OR(${inactive},NOT(${hasInput})),"",N(L${r})+N(M${r}))`;
-      const scoreFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(ISNUMBER(K${r}),K${r},${prevScore})+IF(ISNUMBER(N${r}),N${r},0))`;
-      const armedFormula = `IF(D${r}="","",IF(D${r}>=Overview!$D$3,TRUE,IF(AND(${prevArmed},D${r}<=0),FALSE,${prevArmed})))`;
-      const fpFormula = `IF(D${r}="","",IF(AND(${prevArmed},D${r}<=0),${prevFPCount}+1,0))`;
+      // Level 1 Priority Rule: Fold carries prev score/armed; otherwise if BJ or Win applies, Push does not apply
+      const absFormula = `IF(OR(${inactive},NOT(${hasInput}),N(H${r})>0),"",IF(OR(N(I${r})>0,N(J${r})>0),-2*N(I${r})-N(J${r}),IF(N(K${r})>0,0,"")))`;
+      const relFormula = `IF(OR(${inactive},NOT(${hasInput}),N(H${r})>0),"",N(M${r})+N(N${r}))`;
+      const scoreFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(N(H${r})>0,${prevScore},IF(ISNUMBER(L${r}),L${r},${prevScore})+IF(ISNUMBER(O${r}),O${r},0)))`;
+      const armedFormula = `IF(D${r}="","",IF(N(H${r})>0,${prevArmed},IF(D${r}>=Overview!$D$3,TRUE,IF(AND(${prevArmed},D${r}<=0),FALSE,${prevArmed}))))`;
+      const fpFormula = `IF(D${r}="","",IF(N(H${r})>0,0,IF(AND(${prevArmed},D${r}<=0),${prevFPCount}+1,0)))`;
       const dealerFormula = `IF(${inactive},"",MOD(A${r}-B${r},Overview!$D$4)=0)`;
       const playerFormula = `IF(${inactive},"—",INDEX(Overview!$F$3:$F$10,B${r}))`;
 
       const vals = [
         roundNum, seat, { formula: playerFormula }, { formula: scoreFormula }, { formula: dealerFormula },
-        { formula: armedFormula }, { formula: fpFormula },
+        { formula: armedFormula }, { formula: fpFormula }, null,
         null, null, null, { formula: absFormula },
         null, null, { formula: relFormula },
       ];
@@ -488,22 +487,49 @@ async function buildLevel1() {
         });
       });
 
-      // Prevent Push if BJ or Win is entered
-      lr.getCell(r, 10).dataValidation = {
+      // Fold (H, col 8): cannot fold as Dealer or with negative score or combine with outcomes
+      lr.getCell(r, 8).dataValidation = {
         type: 'custom',
         allowBlank: true,
-        formulae: [`OR(ISBLANK(J${r}),AND(N(H${r})=0,N(I${r})=0))`],
+        formulae: [`OR(N($H${r})=0,AND($E${r}=FALSE,${prevScore}>=0,COUNT($I${r}:$K${r},$M${r}:$N${r})=0))`],
+        showErrorMessage: true,
+        errorStyle: 'stop',
+        errorTitle: 'Invalid Fold Entry',
+        error: 'Dealer and negative-score players cannot fold, and Fold cannot be combined with other outcomes.',
+      };
+      // Prevent Push if Fold, BJ, or Win is entered
+      lr.getCell(r, 11).dataValidation = {
+        type: 'custom',
+        allowBlank: true,
+        formulae: [`OR(ISBLANK(K${r}),AND(N(H${r})=0,N(I${r})=0,N(J${r})=0))`],
         showErrorMessage: true,
         errorStyle: 'stop',
         errorTitle: 'Push Not Allowed',
-        error: 'In Level 1, Push does not apply when Blackjack or Win is scored.',
+        error: 'In Level 1, Push does not apply when Fold, Blackjack, or Win is scored.',
       };
+      // Prevent BJ, Win, Loss, Bust if Fold is entered
+      [
+        [9, 'I'],
+        [10, 'J'],
+        [13, 'M'],
+        [14, 'N'],
+      ].forEach(([col, letter]) => {
+        lr.getCell(r, col).dataValidation = {
+          type: 'custom',
+          allowBlank: true,
+          formulae: [`OR(ISBLANK(${letter}${r}),N($H${r})=0)`],
+          showErrorMessage: true,
+          errorStyle: 'stop',
+          errorTitle: 'Conflicting Fold Entry',
+          error: 'Cannot score round outcomes on a Folded row.',
+        };
+      });
       lr.getRow(r).height = 19;
     }
   }
 
   lr.addConditionalFormatting({
-    ref: `A${DATA_START_ROW}:N${DATA_END_ROW}`,
+    ref: `A${DATA_START_ROW}:O${DATA_END_ROW}`,
     rules: [
       {
         type: 'expression',
@@ -526,7 +552,7 @@ async function buildLevel2() {
   wb.calcProperties.fullCalcOnLoad = true;
 
   const ov = wb.addWorksheet('Overview', { views: [{ state: 'frozen', ySplit: 2 }] });
-  ov.mergeCells('B1:S1');
+  ov.mergeCells('B1:T1');
   ov.getCell('B1').value = 'Torture Blackjack — Level 2 Score Sheet';
   applyStyle(ov.getCell('B1'), { font: FONT_TITLE, alignment: { horizontal: 'left', vertical: 'middle' } });
   ov.getRow(1).height = 26;
@@ -554,9 +580,9 @@ async function buildLevel2() {
   });
 
   const ovHeaders = [
-    'Player', 'Rank', 'FS', 'Score', 'Final', 'Active Floor',
-    'Quad Split', 'Blackjack', 'Win', 'Loss', 'Bust',
-    'Dealer No-BJ Win', 'Lose to No-BJ Dealer', 'Breakthroughs',
+    'Player', 'Rank', 'FP', 'Score', 'Active Floor',
+    'Quad Split', 'Blackjack', 'Win', 'Push', 'Loss', 'Bust',
+    'Dealer No-BJ Win', 'Lose to No-BJ Dealer', 'Breakthroughs', 'Fold',
   ];
   ovHeaders.forEach((title, idx) => {
     const c = ov.getCell(2, 6 + idx);
@@ -580,67 +606,68 @@ async function buildLevel2() {
     const latestIdx = `(${playedCount}-1)*${MAX_PLAYERS}+(${seatIdx})`;
     const rowData = [
       `P${p}`,
-      { formula: `IF(J${r}="-","-",1+COUNTIFS($J$3:$J$10,"<"&J${r})+COUNTIFS($J$3:$J$10,J${r},$H$3:$H$10,"<"&H${r}))` },
+      { formula: `IF(I${r}="-","-",1+COUNTIFS($H$3:$H$10,"<"&H${r})+COUNTIFS($H$3:$H$10,H${r},$I$3:$I$10,"<"&I${r}))` },
       { formula: `IF(${seatIdx}>$D$5,"-",SUMIFS(${fpRange},${seatRange},${seatIdx}))` },
       { formula: `IF(${seatIdx}>$D$5,"-",IF(${playedCount}=0,0,INDEX(${scoreRange},${latestIdx})))` },
-      { formula: `IF(${seatIdx}>$D$5,"-",H${r}+I${r})` },
       { formula: `IF(${seatIdx}>$D$5,"-",IF(${playedCount}=0,$D$6,INDEX(${floorRange},${latestIdx})))` },
-      { formula: `${sumCol('J')}&"-"&${sumCol('K')}&"-"&${sumCol('L')}` },
-      { formula: `${sumCol('R')}&"-"&${sumCol('S')}&"-"&${sumCol('T')}&"-"&${sumCol('U')}` },
+      { formula: `${sumCol('K')}&"-"&${sumCol('L')}&"-"&${sumCol('M')}` },
+      { formula: `${sumCol('P')}&"-"&${sumCol('R')}&"-"&${sumCol('S')}` },
+      { formula: `${sumCol('U')}&"-"&${sumCol('V')}` },
       { formula: `${sumCol('W')}&"-"&${sumCol('X')}` },
       { formula: `${sumCol('AB')}&"-"&${sumCol('AC')}` },
       { formula: `${sumCol('Y')}&"-"&${sumCol('Z')}` },
-      { formula: sumCol('V') },
+      { formula: sumCol('T') },
       { formula: sumCol('AA') },
       { formula: `COUNTIFS(${seatRange},${seatIdx},${btRange},TRUE)` },
+      { formula: sumCol('J') },
     ];
     rowData.forEach((val, idx) => {
       const c = ov.getCell(r, 6 + idx);
       c.value = val;
-      applyStyle(c, { font: idx === 0 || idx === 2 || idx === 4 ? FONT_BOLD : FONT_BODY, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
+      applyStyle(c, { font: idx === 0 || idx === 2 || idx === 3 ? FONT_BOLD : FONT_BODY, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
     });
     ov.getRow(r).height = 21;
   }
 
-  ov.mergeCells('B12:S12');
+  ov.mergeCells('B12:T12');
   ov.getCell('B12').value = 'How to Use This Sheet & Level 2 Scoring Order';
   applyStyle(ov.getCell('B12'), { font: FONT_HEADER, fill: FILL_HEADER, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle' } });
 
   const notes = [
-    ['Absolute + Relative', 'End Score ALWAYS adds Absolute + Relative together (if an Absolute reset applies, Base = Absolute Score, then + Relative Score; otherwise Base = Prev Score, then + Relative Score).'],
-    ['Double-Entry Prevention', 'Blackjack tiers (Sole Double BJ, Sole BJ, Double BJ, BJ), Apex/God, Push/Double Push, and Dealer-only/Player-only rows block conflicting double entries and highlight red if pasted.'],
-    ['1. Absolute (=) First', 'Push (=0), Double Push (=1), Quad Split (=(L-W); True Sweep 4-0-0 =-5; Freefall 0-0-4 =MAX(LFS, prev+3); optional Apex =-7, God =-8).'],
-    ['2. Relative (+/-) Second', 'Blackjack: Sole Double BJ (-4), Sole BJ (-3), Double BJ (-3), BJ (-2). Win: Dealer No-BJ Win (-2), Double Win (-2), Win (-1). Bust: Double Bust (+2), Bust (+1). Loss: Lose No-BJ Dealer (+2), Double Loss (+2), Loss (+1).'],
-    ['3. Floor & Breakthrough', 'Standard Floor is -3. Sole Double BJ, True Sweep (4-0-0), Apex, or God triggers a Breakthrough, setting a temporary floor at that score until score reaches or rises above -3.'],
+    ['Fold (0) & Junk-Blind', 'Enter 1 in Fold (0) to exit at 0 change (carries Score, Armed, and Floor forward). Cannot fold as Dealer or with score < 0; causes Junk-Blind next round.'],
+    ['Double-Entry Prevention', 'Fold (0), Two Blackjacks (=-4), Quad Split, Sole BJ (-3), BJ (-2), Apex/God, and Dealer-only/Player-only columns block invalid entries and highlight red if pasted.'],
+    ['1. Absolute (=) First', 'Two Blackjacks (=-4, Breakthrough), Quad Split (=(L-W); True Sweep 4-0-0 =-5; Freefall 0-0-4 =MAX(LFS, prev+3); optional Apex =-7, God =-8).'],
+    ['2. Relative (+/-) Second', 'Push (+0), 2× Push (+0), Sole BJ (-3), BJ (-2), Dealer No-BJ Win (-2), Double Win (-2), Win (-1), Double Bust (+2), Bust (+1), Lose No-BJ Dealer (+2), Double Loss (+2), Loss (+1).'],
+    ['3. Negative Floor (-3) & FP', 'Standard Floor (-3) caps how negative you can go unless relaxed by Breakthrough. Reaching >= HFS triggers HF immediately (+FP, =0). Ranked by FP first, then Score.'],
   ];
   notes.forEach(([title, desc], idx) => {
     const r = 13 + idx;
     ov.mergeCells(r, 2, r, 4);
-    ov.mergeCells(r, 5, r, 19);
+    ov.mergeCells(r, 5, r, 20);
     ov.getCell(r, 2).value = title;
     ov.getCell(r, 5).value = desc;
     applyStyle(ov.getCell(r, 2), { font: FONT_BOLD, fill: FILL_TOTAL, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle' } });
     applyStyle(ov.getCell(r, 5), { font: FONT_MUTED, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle', wrapText: true } });
-    ov.getRow(r).height = idx === 3 ? 28 : 22;
+    ov.getRow(r).height = idx >= 2 ? 28 : 24;
   });
 
   const ovWidths = {
     1: 3, 2: 20, 3: 10, 4: 10, 5: 3,
-    6: 12, 7: 8, 8: 8, 9: 9, 10: 9, 11: 13,
-    12: 12, 13: 14, 14: 10, 15: 10, 16: 10, 17: 17, 18: 19, 19: 14,
+    6: 12, 7: 8, 8: 8, 9: 9, 10: 13, 11: 12,
+    12: 14, 13: 10, 14: 10, 15: 10, 16: 10, 17: 17, 18: 19, 19: 14, 20: 9,
   };
   Object.entries(ovWidths).forEach(([col, w]) => { ov.getColumn(Number(col)).width = w; });
 
   const lr = wb.addWorksheet('Live Rounds', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }] });
   addScoreboardStrip(lr, 'AE', true);
 
-  lr.mergeCells('A3:I3');
+  lr.mergeCells('A3:J3');
   lr.getCell('A3').value = 'ROUND & PLAYER STATUS';
   applyStyle(lr.getCell('A3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_CORE, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
 
-  lr.mergeCells('J3:Q3');
-  lr.getCell('J3').value = 'ABSOLUTE (=) · Sets Base Score (Enter numbers, leave blank otherwise)';
-  applyStyle(lr.getCell('J3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_ABS, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
+  lr.mergeCells('K3:Q3');
+  lr.getCell('K3').value = 'ABSOLUTE (=) · Sets Base Score (Enter numbers, leave blank otherwise)';
+  applyStyle(lr.getCell('K3'), { font: FONT_SUBHEADER, fill: FILL_SECTION_ABS, border: BORDER_THIN, alignment: { horizontal: 'center', vertical: 'middle' } });
 
   lr.mergeCells('R3:AD3');
   lr.getCell('R3').value = 'RELATIVE (+/-) · Always Adds to Base Score (Enter numbers, leave blank otherwise)';
@@ -661,23 +688,23 @@ async function buildLevel2() {
     { header: 'FP', width: 8, group: 'yellow' },
     { header: 'HF?', width: 8, group: 'yellow' },
     { header: 'Floor', width: 9, group: 'core' },
+    { header: 'Fold (0)', width: 10, group: 'core' },
 
     { header: 'Quad W', width: 10, group: 'abs' },
     { header: 'Quad P', width: 10, group: 'abs' },
     { header: 'Quad L', width: 10, group: 'abs' },
     { header: 'Apex (=-7)', width: 13, group: 'abs' },
     { header: 'God (=-8)', width: 12, group: 'abs' },
-    { header: 'Double Push\n(=1)', width: 15, group: 'abs' },
-    { header: 'Push (=0)', width: 12, group: 'abs' },
+    { header: 'Two Blackjacks\n(=-4)', width: 17, group: 'abs' },
     { header: 'Abs Score', width: 12, group: 'yellow' },
 
-    { header: 'Sole Double\nBJ (-4)', width: 16, group: 'rel' },
     { header: 'Sole BJ\n(-3)', width: 12, group: 'rel' },
-    { header: 'Double BJ\n(-3)', width: 14, group: 'rel' },
     { header: 'BJ (-2)', width: 11, group: 'rel' },
     { header: 'Dealer No-BJ\nWin (-2)', width: 17, group: 'rel' },
     { header: 'Double Win\n(-2)', width: 14, group: 'rel' },
     { header: 'Win (-1)', width: 11, group: 'rel' },
+    { header: '2× Push\n(+0)', width: 12, group: 'rel' },
+    { header: 'Push (+0)', width: 11, group: 'rel' },
     { header: 'Double Bust\n(+2)', width: 15, group: 'rel' },
     { header: 'Bust (+1)', width: 12, group: 'rel' },
     { header: 'Lose No-BJ\nDealer (+2)', width: 16, group: 'rel' },
@@ -709,31 +736,32 @@ async function buildLevel2() {
       const prevArmed = roundNum === 1 ? 'FALSE' : `IF(F${prevRow}=TRUE,TRUE,FALSE)`;
       const prevFPCount = roundNum === 1 ? '0' : `COUNTIFS($B$${DATA_START_ROW}:B${r - 1},B${r},$G$${DATA_START_ROW}:G${r - 1},">0")`;
 
-      const hasInput = `COUNT(J${r}:P${r},R${r}:AC${r})>0`;
+      const hasInput = `OR(N(J${r})>0,COUNT(K${r}:P${r},R${r}:AC${r})>0)`;
       const inactive = `B${r}>Overview!$D$5`;
 
-      const btFormula = `IF(OR(${inactive},NOT(${hasInput})),"",OR(N(R${r})>0,AND(N(J${r})=4,N(K${r})=0,N(L${r})=0),N(M${r})>0,N(N${r})>0))`;
+      const btFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(N(J${r})>0,FALSE,OR(N(P${r})>0,AND(N(K${r})=4,N(L${r})=0,N(M${r})=0),N(N${r})>0,N(O${r})>0)))`;
 
-      const absFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(N(N${r})>0,-8,IF(N(M${r})>0,-7,IF(SUM(J${r}:L${r})>0,IF(AND(N(J${r})=4,N(K${r})=0,N(L${r})=0),-5,IF(AND(N(J${r})=0,N(K${r})=0,N(L${r})=4),MAX(Overview!$D$3,${prevScore}+3),N(L${r})-N(J${r}))),IF(N(O${r})>0,1,IF(N(P${r})>0,0,""))))))`;
+      const absFormula = `IF(OR(${inactive},NOT(${hasInput}),N(J${r})>0),"",IF(N(O${r})>0,-8,IF(N(N${r})>0,-7,IF(SUM(K${r}:M${r})>0,IF(AND(N(K${r})=4,N(L${r})=0,N(M${r})=0),-5,IF(AND(N(K${r})=0,N(L${r})=0,N(M${r})=4),MAX(Overview!$D$3,${prevScore}+3),N(M${r})-N(K${r}))),IF(N(P${r})>0,-4,"")))))`;
 
-      // Mutually-exclusive Blackjack guard in Rel Score so Sole Double BJ + Double BJ can NEVER stack
-      const bjGuardTerm = `IF(N(R${r})>0,-4,IF(N(S${r})>0,-3,IF(N(T${r})>0,-3,-2*N(U${r}))))`;
-      const relFormula = `IF(OR(${inactive},NOT(${hasInput})),"",${bjGuardTerm}-2*N(V${r})-2*N(W${r})-N(X${r})+2*N(Y${r})+N(Z${r})+2*N(AA${r})+2*N(AB${r})+N(AC${r}))`;
+      // Mutually-exclusive Blackjack/Quad/Two-BJ/Fold guard in Rel Score; Push (+0) & 2× Push (+0) add 0
+      const bjGuardTerm = `IF(N(R${r})>0,-3,-2*N(S${r}))`;
+      const relFormula = `IF(OR(${inactive},NOT(${hasInput}),N(J${r})>0),"",IF(OR(N(P${r})>0,SUM(K${r}:M${r})>0),0,${bjGuardTerm}-2*N(T${r})-2*N(U${r})-N(V${r})+2*N(Y${r})+N(Z${r})+2*N(AA${r})+2*N(AB${r})+N(AC${r})))`;
 
-      // Always Base + Relative! (Base = Abs Score if present, else Prev Score)
+      // Always Base + Relative! (Base = Abs Score Q if present, else Prev Score)
       const rawScore = `(IF(ISNUMBER(Q${r}),Q${r},${prevScore})+IF(ISNUMBER(AD${r}),AD${r},0))`;
-      const scoreFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(AE${r}=TRUE,${rawScore},MAX(${prevFloor},${rawScore})))`;
-      const floorFormula = `IF(D${r}="","",IF(D${r}>=Overview!$D$6,Overview!$D$6,IF(AE${r}=TRUE,MIN(${prevFloor},D${r}),${prevFloor})))`;
-      const armedFormula = `IF(D${r}="","",IF(D${r}>=Overview!$D$3,TRUE,IF(AND(${prevArmed},D${r}<=0),FALSE,${prevArmed})))`;
-      const fpFormula = `IF(D${r}="","",IF(AND(${prevArmed},D${r}<=0),${prevFPCount}+1,0))`;
-      const hfFormula = `IF(D${r}="","",D${r}>=Overview!$D$4)`;
+      const clampedScore = `IF(AE${r}=TRUE,${rawScore},MAX(${prevFloor},${rawScore}))`;
+      const hfFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(N(J${r})>0,FALSE,(${clampedScore})>=Overview!$D$4))`;
+      const scoreFormula = `IF(OR(${inactive},NOT(${hasInput})),"",IF(N(J${r})>0,${prevScore},IF(H${r}=TRUE,0,${clampedScore})))`;
+      const floorFormula = `IF(D${r}="","",IF(N(J${r})>0,${prevFloor},IF(D${r}>=Overview!$D$6,Overview!$D$6,IF(AE${r}=TRUE,MIN(${prevFloor},D${r}),${prevFloor}))))`;
+      const armedFormula = `IF(D${r}="","",IF(N(J${r})>0,${prevArmed},IF(H${r}=TRUE,FALSE,IF(D${r}>=Overview!$D$3,TRUE,IF(AND(${prevArmed},D${r}<=0),FALSE,${prevArmed})))))`;
+      const fpFormula = `IF(D${r}="","",IF(N(J${r})>0,0,IF(OR(H${r}=TRUE,AND(${prevArmed},D${r}<=0)),${prevFPCount}+1,0)))`;
       const dealerFormula = `IF(${inactive},"",MOD(A${r}-B${r},Overview!$D$5)=0)`;
       const playerFormula = `IF(${inactive},"—",INDEX(Overview!$F$3:$F$10,B${r}))`;
 
       const rowValues = [
         roundNum, seat, { formula: playerFormula }, { formula: scoreFormula }, { formula: dealerFormula },
-        { formula: armedFormula }, { formula: fpFormula }, { formula: hfFormula }, { formula: floorFormula },
-        null, null, null, null, null, null, null, { formula: absFormula },
+        { formula: armedFormula }, { formula: fpFormula }, { formula: hfFormula }, { formula: floorFormula }, null,
+        null, null, null, null, null, null, { formula: absFormula },
         null, null, null, null, null, null, null, null, null, null, null, null, { formula: relFormula },
         { formula: btFormula },
       ];
@@ -753,61 +781,59 @@ async function buildLevel2() {
       });
 
       // Double-entry Data Validations:
-      // 1) Blackjack tiers R:U (18..21) -> at most 1 filled, value <= 1 for Sole/Double tiers
-      [18, 19, 20, 21].forEach((col) => {
+      // 0) Fold (J, col 10) -> non-dealer, non-negative score, no other entries
+      lr.getCell(r, 10).dataValidation = {
+        type: 'custom',
+        allowBlank: true,
+        formulae: [`OR(N($J${r})=0,AND($E${r}=FALSE,${prevScore}>=0,COUNT($K${r}:$P${r},$R${r}:$AC${r})=0))`],
+        showErrorMessage: true,
+        errorStyle: 'stop',
+        errorTitle: 'Invalid Fold Entry',
+        error: 'Dealer and negative-score players cannot fold, and Fold cannot be combined with other outcomes.',
+      };
+      // 1) Blackjack tiers P (16) & R:S (18..19) -> at most 1 filled, and cannot combine with Fold or Quad Split
+      [16, 18, 19].forEach((col) => {
         lr.getCell(r, col).dataValidation = {
           type: 'custom',
           allowBlank: true,
-          formulae: [`COUNT($R${r}:$U${r})<=1`],
+          formulae: [`AND(COUNT($P${r},$R${r}:$S${r})<=1,N($J${r})=0,SUM($K${r}:$M${r})=0)`],
           showErrorMessage: true,
           errorStyle: 'stop',
           errorTitle: 'Conflicting Blackjack Entry',
-          error: 'Pick only one Blackjack tier per round (e.g. cannot enter both Sole Double BJ and Double BJ).',
+          error: 'Pick only one Blackjack tier and do not combine with Fold or Quad Split.',
         };
       });
-      // 2) Apex / God (M:N, cols 13..14) -> at most 1, and only on Quad 4-0-0
-      [13, 14].forEach((col) => {
+      // 2) Apex / God (N:O, cols 14..15) -> at most 1, only on Quad 4-0-0, and no Fold
+      [14, 15].forEach((col) => {
         lr.getCell(r, col).dataValidation = {
           type: 'custom',
           allowBlank: true,
-          formulae: [`AND(COUNT($M${r}:$N${r})<=1,N($J${r})=4,N($K${r})=0,N($L${r})=0)`],
+          formulae: [`AND(COUNT($N${r}:$O${r})<=1,N($K${r})=4,N($L${r})=0,N($M${r})=0,N($J${r})=0)`],
           showErrorMessage: true,
           errorStyle: 'stop',
           errorTitle: 'Invalid Apex / God Entry',
           error: 'Apex and God require Quad W = 4 (0 P, 0 L) and are mutually exclusive.',
         };
       });
-      // 3) Double Push / Push (O:P, cols 15..16) -> mutually exclusive
-      [15, 16].forEach((col) => {
-        lr.getCell(r, col).dataValidation = {
-          type: 'custom',
-          allowBlank: true,
-          formulae: [`COUNT($O${r}:$P${r})<=1`],
-          showErrorMessage: true,
-          errorStyle: 'stop',
-          errorTitle: 'Conflicting Push Entry',
-          error: 'Enter either Double Push or Push, not both.',
-        };
-      });
-      // 4) Dealer No-BJ Win (V, col 22) -> only allowed when Dealer? is TRUE
-      lr.getCell(r, 22).dataValidation = {
+      // 3) Dealer No-BJ Win (T, col 20) -> only when Dealer? is TRUE and not Fold/Quad/Two-BJs
+      lr.getCell(r, 20).dataValidation = {
         type: 'custom',
         allowBlank: true,
-        formulae: [`$E${r}=TRUE`],
+        formulae: [`AND($E${r}=TRUE,N($J${r})=0,N($P${r})=0,SUM($K${r}:$M${r})=0)`],
         showErrorMessage: true,
         errorStyle: 'stop',
         errorTitle: 'Dealer Only',
-        error: 'Dealer No-BJ Win only applies when this player is the Dealer.',
+        error: 'Dealer No-BJ Win only applies to the Dealer on a standard hand.',
       };
-      // 5) Lose to No-BJ Dealer (AA, col 27) -> only allowed when Dealer? is FALSE
+      // 4) Lose to No-BJ Dealer (AA, col 27) -> only when Dealer? is FALSE and not Fold/Quad/Two-BJs
       lr.getCell(r, 27).dataValidation = {
         type: 'custom',
         allowBlank: true,
-        formulae: [`$E${r}=FALSE`],
+        formulae: [`AND($E${r}=FALSE,N($J${r})=0,N($P${r})=0,SUM($K${r}:$M${r})=0)`],
         showErrorMessage: true,
         errorStyle: 'stop',
         errorTitle: 'Players Only',
-        error: 'The Dealer cannot Lose to No-BJ Dealer.',
+        error: 'Only non-Dealer standard hands can Lose to No-BJ Dealer.',
       };
 
       lr.getRow(r).height = 19;
@@ -827,11 +853,11 @@ async function buildLevel2() {
 
   // Visual red warning if someone pastes conflicting BJ tiers
   lr.addConditionalFormatting({
-    ref: `R${DATA_START_ROW}:U${DATA_END_ROW}`,
+    ref: `R${DATA_START_ROW}:S${DATA_END_ROW}`,
     rules: [
       {
         type: 'expression',
-        formulae: [`COUNT($R${DATA_START_ROW}:$U${DATA_START_ROW})>1`],
+        formulae: [`COUNT($P${DATA_START_ROW},$R${DATA_START_ROW}:$S${DATA_START_ROW})>1`],
         style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFECACA' } }, font: { color: { argb: 'FF991B1B' }, bold: true } },
       },
     ],

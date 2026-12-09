@@ -28,9 +28,9 @@ import {
 } from '@/lib/liveScorekeeper';
 
 const LEVEL_META: Record<ScorekeeperLevel, { label: string; desc: string }> = {
-  0: { label: 'Level 0', desc: 'Head-to-head vs Dealer. Blackjack =-1, Push =0, Loss/Bust +1.' },
-  1: { label: 'Level 1', desc: 'All-table scoring, Splits, and Forfeits (LFS).' },
-  2: { label: 'Level 2', desc: 'Absolute + Relative scoring, Standard Floor (-3), Breakthroughs, Quad Splits, and HFS.' },
+  0: { label: 'Level 0', desc: 'Head-to-head vs Dealer. Blackjack =-1 (beats 3+-card 21), Push =0, Loss/Bust +1.' },
+  1: { label: 'Level 1', desc: 'All-table scoring, Fold (0) / Junk-Blind, Splits, Forfeits (LFS). Ranked by Score + FP.' },
+  2: { label: 'Level 2', desc: 'Abs + Rel scoring (Push +0), Fold (0) / Junk-Blind, Floor (-3), Breakthroughs, Quad Splits, HFS reset. Ranked by FP then Score.' },
 };
 
 function CounterButton({
@@ -182,6 +182,7 @@ export default function LiveScorekeeper() {
         activeFloor: preview.nextFloor,
         hfCount: p.hfCount + (preview.hfTriggered ? 1 : 0),
         breakthroughs: p.breakthroughs + (preview.breakthroughTriggered ? 1 : 0),
+        junkBlind: preview.nextJunkBlind,
       };
     });
 
@@ -491,7 +492,7 @@ export default function LiveScorekeeper() {
                     </div>
                     <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
                       Rank #{rankMap[p.seat]}
-                      {isDealer ? ' · Dealer' : ''}
+                      {isDealer ? ' · D (Dealer)' : ''}
                     </div>
                   </div>
                   <div className={`text-2xl font-extrabold tabular-nums leading-none ${scoreColor}`}>
@@ -503,7 +504,7 @@ export default function LiveScorekeeper() {
                   <span>
                     {config.level === 0
                       ? 'Head-to-Head'
-                      : `${p.fp} FP${p.armed ? ' · Armed' : ''}${
+                      : `${p.fp} FP${config.level === 1 ? ` · Sum ${formatSigned(p.score + p.fp)}` : ''}${p.armed ? ' · Armed' : ''}${p.junkBlind ? ' · Junk-Blind' : ''}${
                           config.level === 2 ? ` · Floor ${p.activeFloor}` : ''
                         }`}
                   </span>
@@ -554,7 +555,12 @@ export default function LiveScorekeeper() {
                       <span>{p.name}</span>
                       {isDealer && (
                         <span className="text-xs font-semibold text-amber-300">
-                          · Dealer
+                          · D
+                        </span>
+                      )}
+                      {config.level > 0 && p.junkBlind && (
+                        <span className="text-[11px] font-semibold text-amber-300/90">
+                          · Junk-Blind
                         </span>
                       )}
                     </div>
@@ -585,7 +591,7 @@ export default function LiveScorekeeper() {
                         </span>
                       )}
                       {preview.hfTriggered && (
-                        <span className="text-rose-400 font-bold">· HF Reached</span>
+                        <span className="text-rose-400 font-bold">· HF Triggered (=0)</span>
                       )}
                     </div>
                   </div>
@@ -597,7 +603,6 @@ export default function LiveScorekeeper() {
                         [
                           ['blackjack', 'Blackjack (=-1)'],
                           ['push', 'Push (=0)'],
-                          ['win', 'Win (+0)'],
                           ['loss', 'Loss (+1)'],
                           ['bust', 'Bust (+1)'],
                         ] as const
@@ -628,308 +633,392 @@ export default function LiveScorekeeper() {
                   {/* Level 1 Controls */}
                   {config.level === 1 && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateEntry(p.seat, {
-                            l1Abs: entry.l1Abs === 'push' ? 'none' : 'push',
-                            l1BjCount: 0,
-                            l1WinCount: 0,
-                          })
-                        }
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                          entry.l1Abs === 'push'
-                            ? 'border-sky-500 bg-sky-950/50 text-sky-200'
-                            : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
-                        }`}
-                      >
-                        Push (=0)
-                      </button>
+                      {!isDealer && (
+                        <button
+                          type="button"
+                          disabled={p.score < 0}
+                          title={p.score < 0 ? 'Cannot fold with a negative score' : 'Fold (0 change, Junk-Blind next round)'}
+                          onClick={() =>
+                            updateEntry(p.seat, {
+                              folded: !entry.folded,
+                              l1Abs: 'none',
+                              l1BjCount: 0,
+                              l1WinCount: 0,
+                              l1LossCount: 0,
+                              l1BustCount: 0,
+                            })
+                          }
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                            entry.folded
+                              ? 'border-amber-500 bg-amber-950/50 text-amber-200'
+                              : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          Fold (0)
+                        </button>
+                      )}
 
-                      <CounterButton
-                        label="BJ (=-2)"
-                        value={entry.l1BjCount}
-                        max={2}
-                        accent="emerald"
-                        onChange={(v) =>
-                          updateEntry(p.seat, {
-                            l1BjCount: v,
-                            l1Abs: v > 0 || entry.l1WinCount > 0 ? 'score' : 'none',
-                          })
-                        }
-                      />
+                      {!entry.folded && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateEntry(p.seat, {
+                                folded: false,
+                                l1Abs: entry.l1Abs === 'push' ? 'none' : 'push',
+                                l1BjCount: 0,
+                                l1WinCount: 0,
+                              })
+                            }
+                            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                              entry.l1Abs === 'push'
+                                ? 'border-sky-500 bg-sky-950/50 text-sky-200'
+                                : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                            }`}
+                          >
+                            Push (=0)
+                          </button>
 
-                      <CounterButton
-                        label="Win (=-1)"
-                        value={entry.l1WinCount}
-                        max={2}
-                        accent="emerald"
-                        onChange={(v) =>
-                          updateEntry(p.seat, {
-                            l1WinCount: v,
-                            l1Abs: v > 0 || entry.l1BjCount > 0 ? 'score' : 'none',
-                          })
-                        }
-                      />
+                          <CounterButton
+                            label="BJ (=-2)"
+                            value={entry.l1BjCount}
+                            max={2}
+                            accent="emerald"
+                            onChange={(v) =>
+                              updateEntry(p.seat, {
+                                folded: false,
+                                l1BjCount: v,
+                                l1Abs: v > 0 || entry.l1WinCount > 0 ? 'score' : 'none',
+                              })
+                            }
+                          />
 
-                      <CounterButton
-                        label="Loss (+1)"
-                        value={entry.l1LossCount}
-                        max={2}
-                        accent="rose"
-                        onChange={(v) => updateEntry(p.seat, { l1LossCount: v })}
-                      />
+                          <CounterButton
+                            label="Win (=-1)"
+                            value={entry.l1WinCount}
+                            max={2}
+                            accent="emerald"
+                            onChange={(v) =>
+                              updateEntry(p.seat, {
+                                folded: false,
+                                l1WinCount: v,
+                                l1Abs: v > 0 || entry.l1BjCount > 0 ? 'score' : 'none',
+                              })
+                            }
+                          />
 
-                      <CounterButton
-                        label="Bust (+1)"
-                        value={entry.l1BustCount}
-                        max={2}
-                        accent="rose"
-                        onChange={(v) => updateEntry(p.seat, { l1BustCount: v })}
-                      />
+                          <CounterButton
+                            label="Loss (+1)"
+                            value={entry.l1LossCount}
+                            max={2}
+                            accent="rose"
+                            onChange={(v) => updateEntry(p.seat, { folded: false, l1LossCount: v })}
+                          />
+
+                          <CounterButton
+                            label="Bust (+1)"
+                            value={entry.l1BustCount}
+                            max={2}
+                            accent="rose"
+                            onChange={(v) => updateEntry(p.seat, { folded: false, l1BustCount: v })}
+                          />
+                        </>
+                      )}
                     </div>
                   )}
 
                   {/* Level 2 Controls */}
                   {config.level === 2 && (
                     <div className="space-y-3">
-                      {/* Row A: Absolute (=) Base Reset */}
+                      {/* Row A: Fold & Absolute (=) Base Reset */}
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold text-sky-300 mr-1 whitespace-nowrap">
-                          Base (=):
-                        </span>
-                        {(
-                          [
-                            ['none', 'Carry Prev'],
-                            ['push', 'Push (=0)'],
-                            ['double_push', '2× Push (=1)'],
-                            ['quad', 'Quad Split'],
-                          ] as const
-                        ).map(([key, label]) => {
-                          const active = entry.l2Abs === key;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() =>
-                                updateEntry(p.seat, {
-                                  l2Abs: key,
-                                  quadW: key === 'quad' ? entry.quadW : 0,
-                                  quadP: key === 'quad' ? entry.quadP : 0,
-                                  quadL: key === 'quad' ? entry.quadL : 0,
-                                  quadBonus: key === 'quad' ? entry.quadBonus : 'none',
-                                })
-                              }
-                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                                active
-                                  ? 'border-sky-500 bg-sky-950/60 text-sky-200'
-                                  : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-
-                        {entry.l2Abs === 'quad' && (
-                          <div className="flex flex-wrap items-center gap-2 pl-2">
-                            <CounterButton
-                              label="W"
-                              value={entry.quadW}
-                              max={4 - entry.quadP - entry.quadL}
-                              accent="emerald"
-                              onChange={(v) =>
-                                updateEntry(p.seat, {
-                                  quadW: v,
-                                  quadBonus: v === 4 ? entry.quadBonus : 'none',
-                                })
-                              }
-                            />
-                            <CounterButton
-                              label="P"
-                              value={entry.quadP}
-                              max={4 - entry.quadW - entry.quadL}
-                              onChange={(v) =>
-                                updateEntry(p.seat, { quadP: v, quadBonus: 'none' })
-                              }
-                            />
-                            <CounterButton
-                              label="L"
-                              value={entry.quadL}
-                              max={4 - entry.quadW - entry.quadP}
-                              accent="rose"
-                              onChange={(v) =>
-                                updateEntry(p.seat, { quadL: v, quadBonus: 'none' })
-                              }
-                            />
-                            {entry.quadW === 4 && entry.quadP === 0 && entry.quadL === 0 && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateEntry(p.seat, {
-                                      quadBonus: entry.quadBonus === 'apex' ? 'none' : 'apex',
-                                    })
-                                  }
-                                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                                    entry.quadBonus === 'apex'
-                                      ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
-                                      : 'border-[#2a2f37] bg-[#121417] text-slate-300'
-                                  }`}
-                                >
-                                  Apex (=-7)
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateEntry(p.seat, {
-                                      quadBonus: entry.quadBonus === 'god' ? 'none' : 'god',
-                                    })
-                                  }
-                                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                                    entry.quadBonus === 'god'
-                                      ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
-                                      : 'border-[#2a2f37] bg-[#121417] text-slate-300'
-                                  }`}
-                                >
-                                  God (=-8)
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Row B: Blackjack Tier (Mutually Exclusive) */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold text-emerald-300 mr-1 whitespace-nowrap">
-                          Blackjack (+/-):
-                        </span>
-                        {(
-                          [
-                            ['none', 'None'],
-                            ['sole_double_bj', 'Sole 2× BJ (-4)'],
-                            ['sole_bj', 'Sole BJ (-3)'],
-                            ['double_bj', '2× BJ (-3)'],
-                            ['bj', 'BJ (-2)'],
-                          ] as const
-                        ).map(([key, label]) => {
-                          const active = entry.bjTier === key;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() =>
-                                updateEntry(p.seat, {
-                                  bjTier: active ? 'none' : key,
-                                  bjCount: key === 'bj' ? Math.max(1, entry.bjCount) : 1,
-                                })
-                              }
-                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                                active
-                                  ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
-                                  : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                        {entry.bjTier === 'bj' && (
-                          <CounterButton
-                            label="Count"
-                            value={entry.bjCount}
-                            max={2}
-                            accent="emerald"
-                            onChange={(v) =>
+                        {!isDealer && (
+                          <button
+                            type="button"
+                            disabled={p.score < 0}
+                            title={p.score < 0 ? 'Cannot fold with a negative score' : 'Fold (0 change, Junk-Blind next round)'}
+                            onClick={() =>
                               updateEntry(p.seat, {
-                                bjCount: v,
-                                bjTier: v === 0 ? 'none' : 'bj',
+                                ...createEmptyEntry(),
+                                folded: !entry.folded,
                               })
                             }
-                          />
-                        )}
-                      </div>
-
-                      {/* Row C: Wins, Busts, Losses (+/-) */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold text-slate-400 mr-1 whitespace-nowrap">
-                          Results (+/-):
-                        </span>
-
-                        {isDealer ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateEntry(p.seat, { dealerNoBjWin: !entry.dealerNoBjWin })
-                            }
-                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                              entry.dealerNoBjWin
-                                ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                              entry.folded
+                                ? 'border-amber-500 bg-amber-950/50 text-amber-200'
                                 : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
                             }`}
                           >
-                            Dealer No-BJ Win (-2)
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateEntry(p.seat, { loseNoBjDealer: !entry.loseNoBjDealer })
-                            }
-                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                              entry.loseNoBjDealer
-                                ? 'border-rose-500 bg-rose-950/60 text-rose-200'
-                                : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
-                            }`}
-                          >
-                            Lose No-BJ Dealer (+2)
+                            Fold (0)
                           </button>
                         )}
 
-                        <CounterButton
-                          label="2× Win (-2)"
-                          value={entry.doubleWinCount}
-                          max={2}
-                          accent="emerald"
-                          onChange={(v) => updateEntry(p.seat, { doubleWinCount: v })}
-                        />
-                        <CounterButton
-                          label="Win (-1)"
-                          value={entry.winCount}
-                          max={2}
-                          accent="emerald"
-                          onChange={(v) => updateEntry(p.seat, { winCount: v })}
-                        />
-                        <CounterButton
-                          label="2× Bust (+2)"
-                          value={entry.doubleBustCount}
-                          max={2}
-                          accent="rose"
-                          onChange={(v) => updateEntry(p.seat, { doubleBustCount: v })}
-                        />
-                        <CounterButton
-                          label="Bust (+1)"
-                          value={entry.bustCount}
-                          max={2}
-                          accent="rose"
-                          onChange={(v) => updateEntry(p.seat, { bustCount: v })}
-                        />
-                        <CounterButton
-                          label="2× Loss (+2)"
-                          value={entry.doubleLossCount}
-                          max={2}
-                          accent="rose"
-                          onChange={(v) => updateEntry(p.seat, { doubleLossCount: v })}
-                        />
-                        <CounterButton
-                          label="Loss (+1)"
-                          value={entry.lossCount}
-                          max={2}
-                          accent="rose"
-                          onChange={(v) => updateEntry(p.seat, { lossCount: v })}
-                        />
+                        {!entry.folded && (
+                          <>
+                            <span className="text-[11px] font-semibold text-sky-300 mr-1 whitespace-nowrap">
+                              Base (=):
+                            </span>
+                            {(
+                              [
+                                ['none', 'Carry Prev'],
+                                ['two_bjs', 'Two Blackjacks (=-4)'],
+                                ['quad', 'Quad Split'],
+                              ] as const
+                            ).map(([key, label]) => {
+                              const active = entry.l2Abs === key;
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() =>
+                                    updateEntry(p.seat, {
+                                      folded: false,
+                                      l2Abs: key,
+                                      bjTier: key === 'none' ? entry.bjTier : 'none',
+                                      bjCount: key === 'none' ? entry.bjCount : 1,
+                                      dealerNoBjWin: key === 'none' ? entry.dealerNoBjWin : false,
+                                      doubleWinCount: key === 'none' ? entry.doubleWinCount : 0,
+                                      winCount: key === 'none' ? entry.winCount : 0,
+                                      doublePushCount: key === 'none' ? entry.doublePushCount : 0,
+                                      pushCount: key === 'none' ? entry.pushCount : 0,
+                                      doubleBustCount: key === 'none' ? entry.doubleBustCount : 0,
+                                      bustCount: key === 'none' ? entry.bustCount : 0,
+                                      loseNoBjDealer: key === 'none' ? entry.loseNoBjDealer : false,
+                                      doubleLossCount: key === 'none' ? entry.doubleLossCount : 0,
+                                      lossCount: key === 'none' ? entry.lossCount : 0,
+                                      quadW: key === 'quad' ? entry.quadW : 0,
+                                      quadP: key === 'quad' ? entry.quadP : 0,
+                                      quadL: key === 'quad' ? entry.quadL : 0,
+                                      quadBonus: key === 'quad' ? entry.quadBonus : 'none',
+                                    })
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                                    active
+                                      ? 'border-sky-500 bg-sky-950/60 text-sky-200'
+                                      : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+
+                            {entry.l2Abs === 'quad' && (
+                              <div className="flex flex-wrap items-center gap-2 pl-2">
+                                <CounterButton
+                                  label="W"
+                                  value={entry.quadW}
+                                  max={4 - entry.quadP - entry.quadL}
+                                  accent="emerald"
+                                  onChange={(v) =>
+                                    updateEntry(p.seat, {
+                                      quadW: v,
+                                      quadBonus: v === 4 ? entry.quadBonus : 'none',
+                                    })
+                                  }
+                                />
+                                <CounterButton
+                                  label="P"
+                                  value={entry.quadP}
+                                  max={4 - entry.quadW - entry.quadL}
+                                  onChange={(v) =>
+                                    updateEntry(p.seat, { quadP: v, quadBonus: 'none' })
+                                  }
+                                />
+                                <CounterButton
+                                  label="L"
+                                  value={entry.quadL}
+                                  max={4 - entry.quadW - entry.quadP}
+                                  accent="rose"
+                                  onChange={(v) =>
+                                    updateEntry(p.seat, { quadL: v, quadBonus: 'none' })
+                                  }
+                                />
+                                {entry.quadW === 4 && entry.quadP === 0 && entry.quadL === 0 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateEntry(p.seat, {
+                                          quadBonus: entry.quadBonus === 'apex' ? 'none' : 'apex',
+                                        })
+                                      }
+                                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                                        entry.quadBonus === 'apex'
+                                          ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
+                                          : 'border-[#2a2f37] bg-[#121417] text-slate-300'
+                                      }`}
+                                    >
+                                      Apex (=-7)
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateEntry(p.seat, {
+                                          quadBonus: entry.quadBonus === 'god' ? 'none' : 'god',
+                                        })
+                                      }
+                                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                                        entry.quadBonus === 'god'
+                                          ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
+                                          : 'border-[#2a2f37] bg-[#121417] text-slate-300'
+                                      }`}
+                                    >
+                                      God (=-8)
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        )}
                       </div>
+
+                      {!entry.folded && entry.l2Abs === 'none' && (
+                        <>
+                          {/* Row B: Blackjack Tier (Mutually Exclusive) */}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-semibold text-emerald-300 mr-1 whitespace-nowrap">
+                              Blackjack (+/-):
+                            </span>
+                            {(
+                              [
+                                ['none', 'None'],
+                                ['sole_bj', 'Sole BJ (-3)'],
+                                ['bj', 'BJ (-2)'],
+                              ] as const
+                            ).map(([key, label]) => {
+                              const active = entry.bjTier === key;
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() =>
+                                    updateEntry(p.seat, {
+                                      bjTier: active ? 'none' : key,
+                                      l2Abs: key !== 'none' && entry.l2Abs === 'two_bjs' ? 'none' : entry.l2Abs,
+                                      bjCount: key === 'bj' ? Math.max(1, entry.bjCount) : 1,
+                                    })
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                                    active
+                                      ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
+                                      : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                            {entry.bjTier === 'bj' && (
+                              <CounterButton
+                                label="Count"
+                                value={entry.bjCount}
+                                max={2}
+                                accent="emerald"
+                                onChange={(v) =>
+                                  updateEntry(p.seat, {
+                                    bjCount: v,
+                                    bjTier: v === 0 ? 'none' : 'bj',
+                                  })
+                                }
+                              />
+                            )}
+                          </div>
+
+                          {/* Row C: Wins, Busts, Losses (+/-) */}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-semibold text-slate-400 mr-1 whitespace-nowrap">
+                              Results (+/-):
+                            </span>
+
+                            {isDealer ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateEntry(p.seat, { dealerNoBjWin: !entry.dealerNoBjWin })
+                                }
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                                  entry.dealerNoBjWin
+                                    ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
+                                    : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                                }`}
+                              >
+                                Dealer No-BJ Win (-2)
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateEntry(p.seat, { loseNoBjDealer: !entry.loseNoBjDealer })
+                                }
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                                  entry.loseNoBjDealer
+                                    ? 'border-rose-500 bg-rose-950/60 text-rose-200'
+                                    : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                                }`}
+                              >
+                                Lose No-BJ Dealer (+2)
+                              </button>
+                            )}
+
+                            <CounterButton
+                              label="2× Win (-2)"
+                              value={entry.doubleWinCount}
+                              max={2}
+                              accent="emerald"
+                              onChange={(v) => updateEntry(p.seat, { doubleWinCount: v })}
+                            />
+                            <CounterButton
+                              label="Win (-1)"
+                              value={entry.winCount}
+                              max={2}
+                              accent="emerald"
+                              onChange={(v) => updateEntry(p.seat, { winCount: v })}
+                            />
+                            <CounterButton
+                              label="2× Push (+0)"
+                              value={entry.doublePushCount}
+                              max={2}
+                              onChange={(v) => updateEntry(p.seat, { doublePushCount: v })}
+                            />
+                            <CounterButton
+                              label="Push (+0)"
+                              value={entry.pushCount}
+                              max={2}
+                              onChange={(v) => updateEntry(p.seat, { pushCount: v })}
+                            />
+                            <CounterButton
+                              label="2× Bust (+2)"
+                              value={entry.doubleBustCount}
+                              max={2}
+                              accent="rose"
+                              onChange={(v) => updateEntry(p.seat, { doubleBustCount: v })}
+                            />
+                            <CounterButton
+                              label="Bust (+1)"
+                              value={entry.bustCount}
+                              max={2}
+                              accent="rose"
+                              onChange={(v) => updateEntry(p.seat, { bustCount: v })}
+                            />
+                            <CounterButton
+                              label="2× Loss (+2)"
+                              value={entry.doubleLossCount}
+                              max={2}
+                              accent="rose"
+                              onChange={(v) => updateEntry(p.seat, { doubleLossCount: v })}
+                            />
+                            <CounterButton
+                              label="Loss (+1)"
+                              value={entry.lossCount}
+                              max={2}
+                              accent="rose"
+                              onChange={(v) => updateEntry(p.seat, { lossCount: v })}
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

@@ -113,7 +113,11 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
                 {isComplete ? 'Final Standings' : 'Current Standings'}
               </div>
               <span className="text-[11px] text-slate-500">
-                {level >= 1 ? 'Ranked by FP (lowest first), then Score' : 'Lower score wins'}
+                {level === 1
+                  ? 'Ranked by FP + Score sum (lower FP tiebreaker)'
+                  : level === 2
+                    ? 'Ranked by FP (lowest first), then Score'
+                    : 'Lower score wins'}
               </span>
             </div>
 
@@ -128,7 +132,7 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
                       <th className="py-2 px-3">Player</th>
                       {level >= 1 && <th className="py-2 px-3 text-right">FP</th>}
                       <th className="py-2 px-3 text-right">Score</th>
-                      {level >= 1 && <th className="py-2 px-3 text-right">Final</th>}
+                      {level === 1 && <th className="py-2 px-3 text-right">Final</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -143,7 +147,7 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
                           <td className="py-2 px-3 text-right tabular-nums text-amber-300 font-bold">{s.fp || 0}</td>
                         )}
                         <td className="py-2 px-3 text-right tabular-nums text-slate-200">{formatScore(s.score)}</td>
-                        {level >= 1 && (
+                        {level === 1 && (
                           <td className="py-2 px-3 text-right tabular-nums font-bold text-emerald-300">
                             {formatScore(s.finalScore ?? ((s.score || 0) + (s.fp || 0)))}
                           </td>
@@ -188,7 +192,7 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
                   <div key={rh.roundNumber} className="rounded-xl bg-[#1a1d22] border border-slate-800 p-3 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-white">
-                        Round #{rh.roundNumber} · Dealer: {rh.dealerName}
+                        Round {rh.roundNumber} · Dealer: {rh.dealerName}
                       </span>
                       <span className="text-emerald-300 tabular-nums font-semibold">
                         Your Score: {formatScore(rh.heroScore)}
