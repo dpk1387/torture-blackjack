@@ -1,0 +1,90 @@
+---
+title: "Play Bots Mode"
+---
+
+Practice Torture Blackjack or test strategies against AI opponents across **Levels 0, 1, 2, and 3**.
+
+---
+
+## 1. Setup & Match Configuration
+
+- **Session Name _(optional)_:** Custom label shown in **Saved Bot Sessions** on the Home screen (defaults to Torture Blackjack · Level X).
+- **Bot Difficulty:** Choose **Easy**, **Medium**, **Hard**, or **Pro**.
+- **Seats (**2–8**):** Slide from 2 Players (Heads-up) to 8 Players (8-max). Seat #1 is always **You**, and the starting Dealer button (D) is chosen randomly and rotates clockwise each round.
+- **Level:** Pick **Level 0**, **Level 1**, **Level 2**, or **Level 3**.
+- **Forfeits _(Levels 1–3, up to 4)_:** Customize ascending integer thresholds and punishment labels (defaults: 3 / Forfeit 1, 5 / Forfeit 2, 7 / Forfeit 3). In Levels 2–3, the highest threshold automatically acts as HFS.
+- **End Condition:** Choose how the match automatically ends:
+  - **Orbits** _(default 3 orbits = 3 × seats rounds)_
+  - **Rounds** _(default 3 × seats rounds)_
+  - **Forfeit-out** _(Levels 1–3, default 3 forfeits completed—forfeit count, not FP)_
+  - **FP-out** _(Levels 1–3, default 6 FP)_
+  - **Last Standing** _(Levels 1–3, default 1 player left; minimum 1, capped at table size)_: Players are eliminated upon completing all configured forfeits (3 by default); surviving players continue until active seats drop to your target or fewer.
+  - **No Limit** _(play indefinitely until you finish manually)_
+
+---
+
+## 2. Turn Flow & In-Game Actions
+
+### Level 0
+
+1. Your initial 2 cards are dealt face up; any natural Blackjack skips your Hit/Stand turn automatically while still highlighting your seat briefly when play passes.
+2. On your turn, choose **Hit** or **Stand**.
+3. Bots act automatically; once all Players finish, the Dealer reveals their hole card and plays **S17** before round results settle.
+
+### Levels 1–3 (Press → Junk Chain & Play)
+
+1. **Level 3 Pre-Deal Curse:** At the start of every Level 3 round, the **Curse Card** is drawn, displayed in the **Table Curse Bar** above the table, and shuffled back into the 52-card deck.
+2. **Press Step _(Level 3 only, start of your turn)_:** You first see **Card 1** only and choose **Press** _(if score > -3)_ or **No Press** before revealing your 2nd card or entering the Junk Chain.
+3. **See 2nd Card:** In Levels 1–3, click **See 2nd Card** to privately inspect your full starting hand before making your Junk Chain decision. _(Natural Blackjacks skip Junk/Hit/Stand automatically without early table reveal.)_
+4. **Junk Chain Actions:**
+   - **Level 1:** Inspect the single Junk Card (unless **Junk-Blind**), then **Swap Card 1**, **Swap Card 2**, **Pass**, or **Fold** _(if eligible)_. Afterward, pick **Card 1** or **Card 2** as your face-up Upcard.
+   - **Levels 2–3 (1-Card Readers):** Choose **Look at Junk A** or **Look at Junk B** first (unless **Junk-Blind**), or immediately **Switch Both**, **Pass**, or **Fold**. Under the **Touch-Move** rule, swapping with the Junk Card you chose not to look at performs a blind swap.
+   - **Levels 2–3 (2-Card Readers:** BTN**,** CO **at 5+,** HJ **at 7+):** Both A and B are revealed automatically unless **Junk-Blind**; choose A \<-> 1, A \<-> 2, B \<-> 1, B \<-> 2, **Switch Both**, **Pass**, or **Fold**. After swapping or passing, pick **Card 1** or **Card 2** as your Upcard.
+5. **Play Actions (Player or Free-Play Level 2–3 Dealer):**
+   - **Hit** _(draw 1 face-up card)_
+   - **Stand** _(end current hand)_
+   - **Split / Overbook:** Equal-value pairs (including different 10-value cards like K-10 or Q-J) show **Split** _(Levels 1–3, including Dealer in Levels 2–3)_. Unequal-value 2-card hands for non-Dealer Players in Level 3 show **Overbook** (+1 penalty).
+   - **Double Down** _(Levels 2–3, initial 2 cards or after a standard Split; unavailable on Quad Splits)_
+   - **Quad Splits _(Levels 2–3)_:** Automatically trigger when holding 4-of-a-kind or 2 pairs, letting you order and play your 4 hands against the Dealer.
+
+---
+
+## 3. Keyboard Shortcuts
+
+Hotkeys work whenever it is your turn and no modal (Settings, History, Rules, or End Game) or text input is open:
+
+| **Phase / Context** | **Hotkey** | **Action** |
+| :-- | :-- | :-- |
+| **Press Step _(Level 3, start of your turn)_** | P | Declare **Press** (doubles Relative +/- modifiers) |
+| **Press Step _(Level 3, start of your turn)_** | Space or N | **No Press** |
+| **Upcard Choice** _(Levels 1–3)_ | 1 / 2 | Flip Card 1 or Card 2 face up as your Upcard |
+| **Level 2–3 Junk Read** _(1-card seats, before inspecting)_ | 1 / 2 | **Look at Junk A** or **Look at Junk B** |
+| **Level 1 Junk Chain** | 1 / 2 | Swap Junk Card with Card 1 or Card 2 |
+| **Level 2–3 Junk Chain** _(after inspecting or Junk-Blind)_ | 1 / 2 / 3 / 4 | A \<-> 1, A \<-> 2, B \<-> 1, B \<-> 2 |
+| **Level 2–3 Junk Chain** | B | **Switch Both** (swap both A and B with your hand) |
+| **Junk Chain** _(All Levels)_ | Space | **Pass** Junk Card(s) unchanged _(in Level 1, D also passes)_ |
+| **Junk Chain** _(eligible players)_ | F | **Fold (**0**)** before swapping (voids Press; triggers Junk-Blind next round) |
+| **Player / Dealer Turn** | H | **Hit** |
+| **Player / Dealer Turn** | S | **Stand** |
+| **Player / Dealer Turn** _(Levels 1–3)_ | P | **Split** equal-value cards (including different 10s) · Shown as Overbook (P) in Level 3 on unequal-value Player hands |
+| **Player / Dealer Turn** _(Levels 2–3)_ | D | **Double Down** (including DAS; unavailable on Quad Splits) |
+| **Round Complete** | Enter or Space | Advance to **Next Round** |
+
+---
+
+## 4. Reading the Felt, Badges & Toolbar
+
+- **Table Curse Bar _(Level 3, above table)_:** Displays the active round's **Curse Card** and summary (♠ Rank +1, ♥ Rank -1, ♦ Suit +1, ♣ Push +1) cleanly above the felt.
+- **Seat Tags & Score Transitions:** At round end, each player tag shows [old score] → [new score] (change) (such as 0 → +2 (+2)), with full modifier details available on hover and in **History**.
+- **Position & Special Badges:**
+  - D **Badge:** Current Dealer button (BTN).
+  - **Amber vs. Slate Position Tags _(Levels 2–3)_:** Amber badges (BTN, CO at 5+, HJ at 7+) indicate seats required to expose 1 Upcard; slate badges (LJ, UTG, -1, -2, -3, etc.) keep both initial cards secret.
+  - Q **Badge:** Active mandatory **Quad Split** (4 hands).
+  - **Status Lines:** Shows PRESS 2×, OVB +1 _(Level 3)_, JUNK-BLIND, FLOOR -X _(active Breakthrough)_, FORFEIT ARMED, Up: X, Secret, or OUT _(eliminated in Last Standing; Hero switches to **Eliminated (Spectating)**)_.
+- **Right Sidebar:** Displays live **Standings** (sorted by Level ranking rules), active **Forfeits** thresholds, and **Recent rounds**.
+- **Top Bar Toolbar:**
+  - **Save:** Saves your active match immediately to browser storage.
+  - **Rules:** Opens an in-game quick reference for your current Level.
+  - **Settings:** Switch between **2-color** and **4-color** deck suits (♠ black, ♥ red, ♦ blue, ♣ green).
+  - **History:** Inspects a round-by-round table with each participant's hands, modifier breakdown, and [old] → [new] (change) score result.
+  - **End Game:** Choose **Keep playing**, **Save & Exit** _(resumable under In Progress on Home)_, or **Finish Game** _(locks final standings under Complete)_.
