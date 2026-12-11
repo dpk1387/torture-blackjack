@@ -32,6 +32,7 @@ import {
   canPressParticipant,
   canTripleDown,
   canSplitHand,
+  cardPointValue,
   chooseActorUpcard,
   computeFinalStandings,
   createShuffledDeck,
@@ -48,6 +49,7 @@ import {
   inspectJunkCard,
   nextDealerSeat,
   normalizeResumedRound,
+  normalizeVariant,
   pickRandomDealerSeat,
   seatGetsTwoJunkCards,
   seatMustShowUpcard,
@@ -182,20 +184,23 @@ const DEFAULT_FORFEITS = [
   { threshold: '7', label: 'Forfeit 3' },
 ];
 
-const VARIANT_CHOICES = [
-  {
-    id: 'normal',
+const VARIANT_META = {
+  normal: {
     label: 'Torture Blackjack',
-    badge: 'Target 21',
-    desc: 'Standard 2-card hands, Blackjack (A+10), S17 Dealer (L0–1), Double Down, & Quad Splits.',
+    short: 'Target 21',
+    badgeClass: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300',
   },
-  {
-    id: 'torture31',
+  torture31: {
     label: 'Torture 31',
-    badge: 'Target 31',
-    desc: '3-card hands, Blackjack (A + any two 10-value cards), S27 Dealer (L0–1), 3-hand splits, Double/Triple Down, & Sextuple Splits.',
+    short: 'Target 31',
+    badgeClass: 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300',
   },
-];
+  freebet: {
+    label: 'Torture Freebet',
+    short: 'Free Splits/Doubles · Dealer 22 Push (+1) · L2–3',
+    badgeClass: 'bg-violet-500/20 border-violet-500/40 text-violet-300',
+  },
+};
 
 const END_CONDITION_CHOICES = [
   { id: 'orbits', label: 'Orbits', hint: 'Default 3 orbits' },
@@ -233,7 +238,14 @@ export default function BotsMode() {
   const [savedNotice, setSavedNotice] = useState(false);
 
   const [setup, setSetup] = useState(null);
-  const [setupDraft, setSetupDraft] = useState(DEFAULT_SETUP);
+  const [setupDraft, setSetupDraft] = useState(() => {
+    const initialVariant = normalizeVariant(searchParams.get('variant'));
+    return {
+      ...DEFAULT_SETUP,
+      variant: initialVariant,
+      level: initialVariant === 'freebet' ? 2 : DEFAULT_SETUP.level,
+    };
+  });
   const [setupError, setSetupError] = useState(null);
 
   const [game, setGame] = useState(null);
@@ -280,8 +292,9 @@ export default function BotsMode() {
     const status = overrides.status || (ended ? 'complete' : 'in_progress');
     const now = Date.now();
     const created = overrides.createdAt || createdAtRef.current || now;
-    const variant = g.variant || s.variant || 'normal';
-    const defaultTitle = `${variant === 'torture31' ? 'Torture 31' : 'Torture Blackjack'} · Level ${g.level}`;
+    const variant = normalizeVariant(g.variant || s.variant);
+    const variantTitle = VARIANT_META[variant]?.label || 'Torture Blackjack';
+    const defaultTitle = `${variantTitle} · Level ${g.level}`;
 
     upsertBotsSession({
       id,
@@ -327,6 +340,26 @@ export default function BotsMode() {
     setFlash(null);
   }, [searchParams]);
 
+  // Keep setup variant synced with ?variant= when entering Play Bots from Home menu
+  useEffect(() => {
+    const requestedId = searchParams.get('sessionId');
+    if (requestedId || setupRef.current) return;
+    const urlVariant = normalizeVariant(searchParams.get('variant'));
+    setSetupDraft((prev) => {
+      const nextLevel = urlVariant === 'freebet' && prev.level < 2 ? 2 : prev.level;
+      if (prev.variant === urlVariant && prev.level === nextLevel) return prev;
+      return {
+        ...prev,
+        variant: urlVariant,
+        level: nextLevel,
+        endConditionType:
+          nextLevel === 0 && (prev.endConditionType === 'forfeit_out' || prev.endConditionType === 'fp_out' || prev.endConditionType === 'last_standing')
+            ? 'orbits'
+            : prev.endConditionType,
+      };
+    });
+  }, [searchParams]);
+
   // Auto-save active session on every state transition so leaving mid-hand never loses or stalls progress
   useEffect(() => {
     if (!sessionId || !setup || !game || !round) return;
@@ -366,13 +399,15 @@ export default function BotsMode() {
   };
 
   const startGame = (draft) => {
-    const forfeitCheck = validateForfeits(draft.forfeits, draft.level);
+    const variant = normalizeVariant(draft.variant);
+    const effectiveLevel = variant === 'freebet' && Number(draft.level) < 2 ? 2 : Number(draft.level);
+
+    const forfeitCheck = validateForfeits(draft.forfeits, effectiveLevel);
     if (!forfeitCheck.ok) {
       setSetupError(forfeitCheck.error);
       return;
     }
 
-    const variant = draft.variant === 'torture31' ? 'torture31' : 'normal';
     const seatCount = Math.min(8, Math.max(2, Number(draft.seats) || 6));
     const endType = draft.endConditionType || 'orbits';
     let endValue = null;
@@ -380,7 +415,7 @@ export default function BotsMode() {
     let eliminationValue = null;
 
     if (endType !== 'none') {
-      if ((endType === 'forfeit_out' || endType === 'fp_out' || endType === 'last_standing') && (draft.level === 0 || forfeitCheck.parsed.length === 0)) {
+      if ((endType === 'forfeit_out' || endType === 'fp_out' || endType === 'last_standing') && (effectiveLevel === 0 || forfeitCheck.parsed.length === 0)) {
         setSetupError('Forfeit-out, FP-out, and Last Standing require Level 1, 2, or 3 with at least 1 forfeit threshold.');
         return;
       }
@@ -440,7 +475,7 @@ export default function BotsMode() {
         name: i === 0 ? 'You' : (profile?.name || `Bot ${i}`),
         isHero: i === 0,
         score: 0,
-        activeFloor: draft.level >= 2 ? STANDARD_FLOOR_L2 : 0,
+        activeFloor: effectiveLevel >= 2 ? STANDARD_FLOOR_L2 : 0,
         junkBlind: false,
         fp: 0,
         forfeitArmed: false,
@@ -457,7 +492,7 @@ export default function BotsMode() {
       seats,
       dealerSeat: firstDealer,
       roundNumber: 1,
-      level: draft.level,
+      level: effectiveLevel,
       deck: initialDeck,
       variant,
     });
@@ -466,7 +501,7 @@ export default function BotsMode() {
       sessionName: (draft.sessionName || '').trim(),
       variant,
       difficulty: draft.difficulty,
-      level: draft.level,
+      level: effectiveLevel,
       forfeits: forfeitCheck.parsed,
       endCondition,
       endReason: null,
@@ -478,7 +513,7 @@ export default function BotsMode() {
 
     const nextId = `tb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const now = Date.now();
-    const resolvedSetup = { ...draft, variant, forfeits: forfeitCheck.parsed, endCondition };
+    const resolvedSetup = { ...draft, variant, level: effectiveLevel, forfeits: forfeitCheck.parsed, endCondition };
 
     setSessionId(nextId);
     setCreatedAt(now);
@@ -781,8 +816,9 @@ export default function BotsMode() {
     () => (round?.level === 3 && round?.curseCard ? describeCurse(round.curseCard) : null),
     [round?.level, round?.curseCard]
   );
-  const activeVariant = round?.variant || game?.variant || 'normal';
+  const activeVariant = normalizeVariant(round?.variant || game?.variant);
   const isT31 = activeVariant === 'torture31';
+  const isFreebet = activeVariant === 'freebet';
   const heroHasBlackjack = Boolean(
     heroParticipant &&
     heroParticipant.hands[0] &&
@@ -812,18 +848,31 @@ export default function BotsMode() {
     evaluateHand(heroActiveHand.cards, heroActiveHand.isSplit, round?.level || 0, activeVariant).isBlackjack
   );
   const isHeroDealerTurn = Boolean(round && round.phase === 'dealer_turn' && round.participants[round.turnIndex]?.isHero);
+  const heroCanSplitPair = Boolean(
+    round &&
+    (round.phase === 'player_turns' || (round.phase === 'dealer_turn' && round.level >= 2)) &&
+    isHeroPlayTurn &&
+    canSplitHand(heroParticipant, round.level, activeVariant)
+  );
   const heroCanSplit = Boolean(
     round &&
     (round.phase === 'player_turns' || (round.phase === 'dealer_turn' && round.level >= 2)) &&
     isHeroPlayTurn &&
-    (canSplitHand(heroParticipant, round.level, activeVariant) ||
+    (heroCanSplitPair ||
       (round.phase === 'player_turns' && canOverbookHand(heroParticipant, round.level, activeVariant)))
   );
   const heroIsOverbookLabel = Boolean(
     round?.level === 3 &&
     round?.phase === 'player_turns' &&
     !heroParticipant?.isDealer &&
+    !heroCanSplitPair &&
     canOverbookHand(heroParticipant, round.level, activeVariant)
+  );
+  const heroIsFreeSplitLabel = Boolean(
+    isFreebet &&
+    heroCanSplitPair &&
+    heroActiveHand?.cards?.length === 2 &&
+    cardPointValue(heroActiveHand.cards[0]) !== 10
   );
   const heroCanDouble = Boolean(
     round &&
@@ -1179,24 +1228,41 @@ export default function BotsMode() {
 
   // ---------------- SETUP SCREEN ----------------
   if (!setup) {
+    const setupVariant = normalizeVariant(setupDraft.variant);
+    const setupVariantMeta = VARIANT_META[setupVariant] || VARIANT_META.normal;
+    const isFreebetSetup = setupVariant === 'freebet';
     const isLevel0 = setupDraft.level === 0;
     return (
       <div className="min-h-screen bg-[#121417] text-white p-4 sm:p-6">
         <div className="w-full max-w-xl lg:max-w-4xl mx-auto space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="text-2xl font-black tracking-tight text-white">Play Bots</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-black tracking-tight text-white">Play Bots</h1>
+                <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md border ${setupVariantMeta.badgeClass}`}>
+                  {setupVariantMeta.label}
+                </span>
+              </div>
               <p className="text-xs text-slate-400 mt-1">
-                Play Torture Blackjack or Torture 31 against AI opponents. Lower scores win.
+                Configure your {setupVariantMeta.label} match against AI opponents ({setupVariantMeta.short}). Lower scores win.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className="px-3 py-2 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-xs font-medium cursor-pointer"
-            >
-              Back to Home
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="px-3 py-2 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-xs font-medium cursor-pointer"
+              >
+                Change Variant
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="px-3 py-2 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-xs font-medium cursor-pointer"
+              >
+                Back to Home
+              </button>
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -1206,43 +1272,15 @@ export default function BotsMode() {
                 type="text"
                 value={setupDraft.sessionName || ''}
                 onChange={(e) => setSetupDraft((s) => ({ ...s, sessionName: e.target.value }))}
-                placeholder={setupDraft.variant === 'torture31' ? 'e.g. Friday Night Torture 31' : 'e.g. Friday Night Torture Blackjack'}
+                placeholder={
+                  setupVariant === 'torture31'
+                    ? 'e.g. Friday Night Torture 31'
+                    : setupVariant === 'freebet'
+                      ? 'e.g. Friday Night Torture Freebet'
+                      : 'e.g. Friday Night Torture Blackjack'
+                }
                 className="w-full bg-[#0e1219] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
               />
-            </div>
-
-            <div className="bg-[#151921] border border-slate-800 rounded-2xl p-4 shadow-xl sm:col-span-2">
-              <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">Game Mode</div>
-              <div className="grid sm:grid-cols-2 gap-2.5">
-                {VARIANT_CHOICES.map((v) => {
-                  const active = (setupDraft.variant || 'normal') === v.id;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => {
-                        setSetupError(null);
-                        setSetupDraft((s) => ({ ...s, variant: v.id }));
-                      }}
-                      className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-emerald-600/20 border-emerald-500 text-emerald-100'
-                          : 'bg-[#1d2430] border-slate-700/60 text-slate-200 hover:bg-[#283244]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-xs font-bold">{v.label}</span>
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                          active ? 'bg-emerald-500/25 text-emerald-200' : 'bg-slate-800 text-slate-400'
-                        }`}>
-                          {v.badge}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">{v.desc}</p>
-                    </button>
-                  );
-                })}
-              </div>
             </div>
 
             <div className="bg-[#151921] border border-slate-800 rounded-2xl p-4 shadow-xl">
@@ -1294,17 +1332,25 @@ export default function BotsMode() {
             </div>
 
             <div className="bg-[#151921] border border-slate-800 rounded-2xl p-4 shadow-xl sm:col-span-2">
-              <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">Level</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400">Level</div>
+                {isFreebetSetup && (
+                  <span className="text-[11px] font-semibold text-violet-300">
+                    Torture Freebet requires Level 2 or Level 3
+                  </span>
+                )}
+              </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {LEVELS.map((lvl) => {
-                  const active = setupDraft.level === lvl.id;
+                  const isDisabled = lvl.disabled || (isFreebetSetup && lvl.id < 2);
+                  const active = setupDraft.level === lvl.id && !isDisabled;
                   return (
                     <button
                       key={lvl.id}
                       type="button"
-                      disabled={lvl.disabled}
+                      disabled={isDisabled}
                       onClick={() => {
-                        if (lvl.disabled) return;
+                        if (isDisabled) return;
                         setSetupError(null);
                         setSetupDraft((s) => ({
                           ...s,
@@ -1316,8 +1362,8 @@ export default function BotsMode() {
                         }));
                       }}
                       className={`p-3 rounded-xl border text-left transition-colors ${
-                        lvl.disabled
-                          ? 'bg-[#12161d] border-slate-800/80 text-slate-500 opacity-55 cursor-not-allowed'
+                        isDisabled
+                          ? 'bg-[#12161d] border-slate-800/80 text-slate-500 opacity-50 cursor-not-allowed'
                           : active
                             ? 'bg-emerald-600/20 border-emerald-500 text-emerald-100 cursor-pointer'
                             : 'bg-[#1d2430] border-slate-700/60 text-slate-200 hover:bg-[#283244] cursor-pointer'
@@ -1325,8 +1371,10 @@ export default function BotsMode() {
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-xs font-bold">{lvl.label}</span>
-                        {lvl.disabled && (
-                          <span className="text-[10px] font-semibold text-slate-500">Disabled</span>
+                        {isDisabled && (
+                          <span className="text-[10px] font-semibold text-slate-500">
+                            {isFreebetSetup && lvl.id < 2 ? 'L2–3 only' : 'Disabled'}
+                          </span>
                         )}
                       </div>
                       <p className="text-[11px] text-slate-400 leading-relaxed">{lvl.desc}</p>
@@ -1644,7 +1692,7 @@ export default function BotsMode() {
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#151921] border border-slate-800 rounded-2xl px-3.5 py-2.5 shadow-xl">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="text-xs font-black uppercase tracking-widest text-emerald-400">
-              {setup.sessionName ? `${setup.sessionName} · ` : ''}{isT31 ? 'Torture 31' : 'Torture Blackjack'} · {BOT_DIFFICULTIES.find((d) => d.id === setup.difficulty)?.label}
+              {setup.sessionName ? `${setup.sessionName} · ` : ''}{VARIANT_META[activeVariant]?.label || 'Torture Blackjack'} · {BOT_DIFFICULTIES.find((d) => d.id === setup.difficulty)?.label}
             </span>
             <span className="text-xs text-slate-300 font-semibold">Level {game.level}</span>
             <span className="text-xs tabular-nums text-slate-400">
@@ -1757,7 +1805,7 @@ export default function BotsMode() {
                   setGame(null);
                   setRound(null);
                   setGameEnded(false);
-                  setSearchParams({}, { replace: true });
+                  setSearchParams({ variant: activeVariant }, { replace: true });
                 }}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-black cursor-pointer"
               >
@@ -1783,7 +1831,7 @@ export default function BotsMode() {
                 {/* Center Felt Display */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 pointer-events-none px-12 text-center">
                   <div className="text-[10px] uppercase tracking-widest font-bold text-emerald-200/70">
-                    {isT31 ? 'Torture 31 · ' : ''}Level {game.level} · Round {round?.roundNumber || 1}
+                    {activeVariant !== 'normal' ? `${VARIANT_META[activeVariant]?.label} · ` : ''}Level {game.level} · Round {round?.roundNumber || 1}
                   </div>
                   <div className="text-xs sm:text-sm font-semibold text-white max-w-[260px]">
                     {round?.phase === 'junk_chain'
@@ -2008,6 +2056,15 @@ export default function BotsMode() {
                             <div className="flex items-center justify-center gap-1 text-[8px] font-bold leading-tight">
                               {p.pressed && <span className="text-fuchsia-300">PRESS 2×</span>}
                               {p.overbooked && <span className="text-amber-300">OVB +1</span>}
+                            </div>
+                          )}
+
+                          {isFreebet && p.hands.some((h) => h.isFreeHand || h.isFreeDoubled) && (
+                            <div
+                              className="text-[8px] font-bold text-violet-300 leading-tight"
+                              title="Active Free Split or Free Double hand this round"
+                            >
+                              FREE ACTION
                             </div>
                           )}
 
@@ -2402,11 +2459,17 @@ export default function BotsMode() {
                               ? `Overbook (P): Split non-matching cards into ${isT31 ? 'three 3-card' : 'two 2-card'} hands for +1 penalty`
                               : isT31
                                 ? 'Split (P): Split 3 equal-value cards (including different 10s) into three 3-card hands'
-                                : 'Split (P): Split equal-value pair (including different 10s) into two 2-card hands'}
+                                : isFreebet
+                                  ? heroIsTenPairSplit
+                                    ? 'Split (P): 10-value pairs use a standard paid split'
+                                    : 'Free Split (P): Non-10 pairs give a free 2nd hand (0 loss/bust)'
+                                  : 'Split (P): Split equal-value pair (including different 10s) into two 2-card hands'}
                             onClick={handleSplit}
-                            className="flex-1 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                            className={`flex-1 py-3 rounded-xl disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap ${
+                              heroIsFreeSplitLabel ? 'bg-violet-600 hover:bg-violet-500' : 'bg-amber-600 hover:bg-amber-500'
+                            }`}
                           >
-                            {heroIsOverbookLabel ? 'Overbook (P)' : 'Split (P)'}
+                            {heroIsOverbookLabel ? 'Overbook (P)' : heroIsFreeSplitLabel ? 'Free Split (P)' : 'Split (P)'}
                           </button>
                         )}
                         {round.level >= 2 && (
@@ -2416,11 +2479,15 @@ export default function BotsMode() {
                             disabled={!heroCanDouble}
                             title={isT31
                               ? 'Double Down (D): Deal 1 card and multiply hand stakes by 2× (allowed after 0 or 1 hit)'
-                              : 'Double Down (D): Deal 1 card and multiply hand stakes by 2×'}
+                              : isFreebet
+                                ? 'Free Double (D): Deal 1 card — Win scores -2, Loss/Bust stays +1'
+                                : 'Double Down (D): Deal 1 card and multiply hand stakes by 2×'}
                             onClick={handleDouble}
-                            className="flex-1 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                            className={`flex-1 py-3 rounded-xl disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap ${
+                              isFreebet ? 'bg-violet-600 hover:bg-violet-500' : 'bg-cyan-600 hover:bg-cyan-500'
+                            }`}
                           >
-                            Double (D)
+                            {isFreebet ? 'Free Double (D)' : 'Double (D)'}
                           </button>
                         )}
                         {isT31 && round.level >= 2 && (
@@ -2600,7 +2667,7 @@ export default function BotsMode() {
           <div className="bg-[#141922] border border-slate-800 rounded-2xl w-full max-w-md max-h-[85vh] overflow-y-auto p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">
-                {isT31 ? 'Torture 31 · ' : ''}Level {game.level} Rules &amp; Shortcuts
+                {activeVariant !== 'normal' ? `${VARIANT_META[activeVariant]?.label} · ` : ''}Level {game.level} Rules &amp; Shortcuts
               </h3>
               <button type="button" onClick={() => setShowRules(false)} className="text-xs text-slate-400 hover:text-white cursor-pointer">Close</button>
             </div>
@@ -2610,6 +2677,14 @@ export default function BotsMode() {
                 <p><strong>Target 31 &amp; 3-Card Deal:</strong> Bust above 31. Start with 3 cards (Level 0 Dealer: 2 up, 1 down). <strong>Blackjack (A-10-10)</strong> is an <strong>Ace + any two 10-value cards (10, J, Q, or K)</strong>; any other 31 (such as A-A-9 or 4+-card 31) is a regular 31 and <strong>loses to a Blackjack</strong>.</p>
                 <p><strong>S27 Dealer &amp; 3-Hand Splits:</strong> Dealer plays S27 in Levels 0–1. Standard Split requires <strong>all 3 starting cards to have the same value</strong> (including different 10-value cards like K-Q-10; having only 2 matching cards cannot split). Splitting or Overbooking keeps all 3 initial cards hidden (face down in Levels 1–3) across <strong>3 separate hands</strong> with 2 face-up cards dealt per hand (3 total each). Levels 2–3 feature <strong>Double Down (D)</strong> (+1 card, 2&times; stakes, allowed after 0 or 1 hit), <strong>Triple Down (T)</strong> (+2 cards, 3&times; stakes, 0 hits only; 6&times; with Press), and mandatory <strong>Sextuple Splits</strong> (2 three-of-a-kinds or 3 pairs into 6 hands).</p>
                 <p><strong>Junk &amp; Play Shortcuts:</strong> Swap with <strong>1–3</strong> in L1 (<strong>Space</strong>/<strong>D</strong> Pass, <strong>F</strong> Fold). In L2–3, 1-card seats first press <strong>1/2</strong> to inspect Junk A/B, then <strong>1–3</strong> = A&harr;1–3, <strong>4–6</strong> = B&harr;1–3, <strong>Switch Both [B]</strong> &rarr; <strong>1</strong> (1&amp;2), <strong>2</strong> (1&amp;3), or <strong>3</strong> (2&amp;3), <strong>Space</strong> Pass, <strong>F</strong> Fold; Upcard uses <strong>1–3</strong>. Standard Blackjack scoring applies (<strong>=-1</strong> in L0, <strong>=-2</strong> in L1, <strong>Sole BJ -3 / BJ -2 / Two+ BJs =-4</strong> in L2–3).</p>
+              </div>
+            )}
+            {isFreebet && (
+              <div className="rounded-xl border border-violet-500/40 bg-violet-950/25 p-3 text-xs text-violet-100 space-y-1 leading-relaxed">
+                <div className="font-bold text-violet-300 uppercase tracking-wider text-[10px]">Torture Freebet Overrides (Levels 2–3 Only)</div>
+                <p><strong>Free Splits (All Pairs Except 10s):</strong> Pairs from <strong>2-2 through 9-9 and A-A</strong> split for free—Hand 1 plays at normal stakes (<strong>Win -1</strong>, <strong>Loss/Bust +1</strong>), while Hand 2 is <strong>Free</strong> (<strong>Win -1</strong>, <strong>BJ -2/-3</strong>, <strong>Loss +0</strong>, <strong>Bust +0</strong>), so losing both hands scores <strong>+1</strong> total. Splitting <strong>10-10</strong> uses a standard paid split.</p>
+                <p><strong>Free Double Down (D):</strong> All doubles are free—winning scores <strong>-2</strong>, while losing or busting scores <strong>+1</strong> as normal (or <strong>Lose No-BJ Dealer +2</strong> if applicable).</p>
+                <p><strong>Dealer 22 Push (+1):</strong> If and only if the Dealer busts on exact <strong>22</strong>, all non-busted, non-Blackjack player hands push and score <strong>+1</strong>. When the Dealer does not land on 22, middle pushes stay <strong>+0</strong>.</p>
               </div>
             )}
             {game.level === 0 ? (

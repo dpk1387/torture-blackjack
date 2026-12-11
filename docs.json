@@ -74,6 +74,7 @@
         "pages": [
           "rulebook",
           "strategy",
+          "variants",
           "play-bots-mode"
         ]
       }

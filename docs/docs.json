@@ -57,7 +57,8 @@
         "group": "Rules & Mechanics",
         "pages": [
           "docs/torture-blackjack-rules",
-          "docs/strategy"
+          "docs/strategy",
+          "docs/variants"
         ]
       }
     ]

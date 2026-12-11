@@ -12,7 +12,10 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
   if (!session) return null;
 
   const level = session.setup?.level ?? session.game?.level ?? 0;
-  const isT31 = (session.setup?.variant || session.game?.variant) === 'torture31';
+  const rawVariant = session.setup?.variant || session.game?.variant || 'normal';
+  const isT31 = rawVariant === 'torture31';
+  const isFreebet = rawVariant === 'freebet';
+  const variantLabel = isT31 ? 'Torture 31' : isFreebet ? 'Torture Freebet' : 'Torture Blackjack';
   const difficultyId = session.setup?.difficulty ?? session.game?.difficulty ?? 'medium';
   const diffLabel = BOT_DIFFICULTIES.find((d) => d.id === difficultyId)?.label || difficultyId;
   const seatCount = session.setup?.seats ?? session.game?.seats?.length ?? 6;
@@ -53,8 +56,13 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
                   Torture 31
                 </span>
               )}
+              {isFreebet && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase border bg-violet-950/60 border-violet-500/40 text-violet-300">
+                  Torture Freebet
+                </span>
+              )}
               <h2 className="text-base font-bold text-white truncate">
-                {session.sessionName || `${isT31 ? 'Torture 31' : 'Torture Blackjack'} · Level ${level}`}
+                {session.sessionName || `${variantLabel} · Level ${level}`}
               </h2>
             </div>
             <div className="text-xs text-slate-400 flex items-center gap-3 flex-wrap mt-1">

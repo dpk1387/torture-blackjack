@@ -25,6 +25,7 @@ export default function StartScreen() {
   const [viewingSession, setViewingSession] = useState(null);
   const [pendingConfirm, setPendingConfirm] = useState(null);
   const [showSheetsModal, setShowSheetsModal] = useState(false);
+  const [showVariantModal, setShowVariantModal] = useState(false);
 
   useEffect(() => {
     setBotSessions(getBotsSessions());
@@ -118,7 +119,7 @@ export default function StartScreen() {
         <div className="mb-6 flex flex-col sm:flex-row gap-3">
           <button
             type="button"
-            onClick={() => navigate('/bots')}
+            onClick={() => setShowVariantModal(true)}
             className="flex-1 rounded-xl bg-[#4a5a4a] hover:bg-[#5a6a5a] text-white py-3.5 px-4 flex items-center justify-center gap-2 font-semibold cursor-pointer shadow-lg transition-colors text-sm whitespace-nowrap"
           >
             <Play size={18} /> Start Game
@@ -209,7 +210,10 @@ export default function StartScreen() {
             ) : (
               displayedSessions.map((s) => {
                 const level = s.setup?.level ?? s.game?.level ?? 0;
-                const isT31 = (s.setup?.variant || s.game?.variant) === 'torture31';
+                const rawVariant = s.setup?.variant || s.game?.variant || 'normal';
+                const isT31 = rawVariant === 'torture31';
+                const isFreebet = rawVariant === 'freebet';
+                const variantLabel = isT31 ? 'Torture 31' : isFreebet ? 'Torture Freebet' : 'Torture Blackjack';
                 const diffId = s.setup?.difficulty ?? s.game?.difficulty ?? 'medium';
                 const diffLabel = BOT_DIFFICULTIES.find((d) => d.id === diffId)?.label || diffId;
                 const seats = s.setup?.seats ?? s.game?.seats?.length ?? 6;
@@ -242,14 +246,19 @@ export default function StartScreen() {
                               Torture 31
                             </span>
                           )}
+                          {isFreebet && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border bg-violet-950/70 border-violet-500/40 text-violet-300 shrink-0">
+                              Torture Freebet
+                            </span>
+                          )}
                           <span className="truncate">
-                            {s.sessionName || `${isT31 ? 'Torture 31' : 'Torture Blackjack'} · Level ${level}`}
+                            {s.sessionName || `${variantLabel} · Level ${level}`}
                           </span>
                         </div>
 
                         <div className="text-xs text-slate-400 flex items-center gap-3 flex-wrap">
                           <span className="text-slate-300 font-semibold">
-                            {isT31 ? 'Torture 31 · ' : ''}Level {level} · {diffLabel} · {seats === 2 ? 'Heads-up' : `${seats}-max`}
+                            {isT31 ? 'Torture 31 · ' : isFreebet ? 'Torture Freebet · ' : ''}Level {level} · {diffLabel} · {seats === 2 ? 'Heads-up' : `${seats}-max`}
                           </span>
                           <span className="tabular-nums">
                             {roundsCount} round{roundsCount === 1 ? '' : 's'}
@@ -423,6 +432,82 @@ export default function StartScreen() {
                     <Download size={13} /> Download
                   </button>
                 </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Choose Variant Modal */}
+      {showVariantModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowVariantModal(false)}
+        >
+          <div
+            className="bg-[#1a1d22] border border-[#2a2f37] rounded-2xl p-5 max-w-lg w-full space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2a2f37]">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Spade size={16} className="text-emerald-400" />
+                  Choose Game Variant
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Select a variant to configure your Play Bots match.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVariantModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#2a2f37] cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {[
+                {
+                  id: 'normal',
+                  title: 'Torture Blackjack',
+                  badge: 'Levels 0–3 · Target 21',
+                  badgeClass: 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300',
+                  desc: 'Classic 2-card hands, natural Blackjack (A + 10-value), S17 Dealer (L0–1), Free-Play Dealer & Double Down (L2–3), and Quad Splits.',
+                },
+                {
+                  id: 'torture31',
+                  title: 'Torture 31',
+                  badge: 'Levels 0–3 · Target 31',
+                  badgeClass: 'bg-cyan-950/80 border-cyan-500/40 text-cyan-300',
+                  desc: '3-card hands, Blackjack (A + any two 10-value cards), S27 Dealer (L0–1), 3-hand splits, Double/Triple Down, and Sextuple Splits.',
+                },
+                {
+                  id: 'freebet',
+                  title: 'Torture Freebet',
+                  badge: 'Levels 2–3 Only · Freebet',
+                  badgeClass: 'bg-violet-950/80 border-violet-500/40 text-violet-300',
+                  desc: 'All Splits (except 10s) and all Doubles are free (-2 Double win / +1 loss as normal). Push +1 applies to all players if and only if the Dealer gets to 22.',
+                },
+              ].map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => {
+                    setShowVariantModal(false);
+                    navigate(`/bots?variant=${encodeURIComponent(v.id)}`);
+                  }}
+                  className="w-full text-left rounded-xl border border-[#2a2f37] bg-[#121417] hover:bg-[#1e232b] hover:border-emerald-500/50 p-3.5 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-sm font-bold text-white">{v.title}</span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border shrink-0 ${v.badgeClass}`}>
+                      {v.badge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">{v.desc}</p>
+                </button>
               ))}
             </div>
           </div>
