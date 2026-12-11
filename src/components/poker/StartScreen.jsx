@@ -209,6 +209,7 @@ export default function StartScreen() {
             ) : (
               displayedSessions.map((s) => {
                 const level = s.setup?.level ?? s.game?.level ?? 0;
+                const isT31 = (s.setup?.variant || s.game?.variant) === 'torture31';
                 const diffId = s.setup?.difficulty ?? s.game?.difficulty ?? 'medium';
                 const diffLabel = BOT_DIFFICULTIES.find((d) => d.id === diffId)?.label || diffId;
                 const seats = s.setup?.seats ?? s.game?.seats?.length ?? 6;
@@ -236,14 +237,19 @@ export default function StartScreen() {
                           >
                             {isComplete ? 'Complete' : 'In Progress'}
                           </span>
+                          {isT31 && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border bg-cyan-950/70 border-cyan-500/40 text-cyan-300 shrink-0">
+                              Torture 31
+                            </span>
+                          )}
                           <span className="truncate">
-                            {s.sessionName || `Torture Blackjack · Level ${level}`}
+                            {s.sessionName || `${isT31 ? 'Torture 31' : 'Torture Blackjack'} · Level ${level}`}
                           </span>
                         </div>
 
                         <div className="text-xs text-slate-400 flex items-center gap-3 flex-wrap">
                           <span className="text-slate-300 font-semibold">
-                            Level {level} · {diffLabel} · {seats === 2 ? 'Heads-up' : `${seats}-max`}
+                            {isT31 ? 'Torture 31 · ' : ''}Level {level} · {diffLabel} · {seats === 2 ? 'Heads-up' : `${seats}-max`}
                           </span>
                           <span className="tabular-nums">
                             {roundsCount} round{roundsCount === 1 ? '' : 's'}
@@ -392,6 +398,11 @@ export default function StartScreen() {
                   level: 2,
                   title: 'Level 2 Score Sheet',
                   desc: 'Abs + Rel scoring, Fold (0), Push (+0), Negative Floor (-3), Breakthroughs, Quad Splits, HFS reset, FP-first ranking',
+                },
+                {
+                  level: 3,
+                  title: 'Level 3 Score Sheet',
+                  desc: 'All Level 2 rules plus Press (2× Rel), Overbook (+1, no Two BJs), & Table Curse (-/+) in 7-step order',
                 },
               ].map((item) => (
                 <div

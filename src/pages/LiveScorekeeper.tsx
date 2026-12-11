@@ -31,6 +31,7 @@ const LEVEL_META: Record<ScorekeeperLevel, { label: string; desc: string }> = {
   0: { label: 'Level 0', desc: 'Head-to-head vs Dealer. Blackjack =-1 (beats 3+-card 21), Push =0, Loss/Bust +1.' },
   1: { label: 'Level 1', desc: 'All-table scoring, Fold (0) / Junk-Blind, Splits, Forfeits (LFS). Ranked by Score + FP.' },
   2: { label: 'Level 2', desc: 'Abs + Rel scoring (Push +0), Fold (0) / Junk-Blind, Floor (-3), Breakthroughs, Quad Splits, HFS reset. Ranked by FP then Score.' },
+  3: { label: 'Level 3', desc: 'All Level 2 rules plus Press (2× Rel), Overbook (+1, no Two BJs), & Table Curse (+/-) in 7-step order.' },
 };
 
 function CounterButton({
@@ -141,7 +142,7 @@ export default function LiveScorekeeper() {
       playerCount,
       lfs: cleanLfs,
       hfs: cleanHfs,
-      standardFloor: level === 2 ? cleanFloor : 0,
+      standardFloor: level >= 2 ? cleanFloor : 0,
     };
     const nextState: ScorekeeperState = {
       phase: 'playing',
@@ -252,8 +253,8 @@ export default function LiveScorekeeper() {
           {/* Level Selector */}
           <div className="space-y-2">
             <label className="text-xs font-semibold text-slate-300 block">Game Level</label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {([0, 1, 2] as ScorekeeperLevel[]).map((lvl) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {([0, 1, 2, 3] as ScorekeeperLevel[]).map((lvl) => {
                 const selected = level === lvl;
                 return (
                   <button
@@ -338,7 +339,7 @@ export default function LiveScorekeeper() {
                 />
               </div>
 
-              {level === 2 && (
+              {level >= 2 && (
                 <>
                   <div>
                     <label className="text-xs font-semibold text-slate-300 block mb-1">
@@ -423,7 +424,7 @@ export default function LiveScorekeeper() {
                     <span>LFS {config.lfs}</span>
                   </>
                 )}
-                {config.level === 2 && (
+                {config.level >= 2 && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span>HFS {config.hfs}</span>
@@ -505,7 +506,7 @@ export default function LiveScorekeeper() {
                     {config.level === 0
                       ? 'Head-to-Head'
                       : `${p.fp} FP${config.level === 1 ? ` · Sum ${formatSigned(p.score + p.fp)}` : ''}${p.armed ? ' · Armed' : ''}${p.junkBlind ? ' · Junk-Blind' : ''}${
-                          config.level === 2 ? ` · Floor ${p.activeFloor}` : ''
+                          config.level >= 2 ? ` · Floor ${p.activeFloor}` : ''
                         }`}
                   </span>
                   {!isDealer && (
@@ -727,9 +728,92 @@ export default function LiveScorekeeper() {
                     </div>
                   )}
 
-                  {/* Level 2 Controls */}
-                  {config.level === 2 && (
+                  {/* Level 2 & 3 Controls */}
+                  {config.level >= 2 && (
                     <div className="space-y-3">
+                      {config.level === 3 && !entry.folded && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-semibold text-fuchsia-300 mr-1 whitespace-nowrap">
+                            Level 3:
+                          </span>
+                          <button
+                            type="button"
+                            disabled={p.score <= config.standardFloor}
+                            title={
+                              p.score <= config.standardFloor
+                                ? `Cannot Press at or below Standard Floor (${config.standardFloor})`
+                                : 'Double Relative (+/-) score modifiers this round'
+                            }
+                            onClick={() => updateEntry(p.seat, { pressed: !entry.pressed })}
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                              entry.pressed
+                                ? 'border-fuchsia-500 bg-fuchsia-950/60 text-fuchsia-200'
+                                : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                            }`}
+                          >
+                            Press (2× Rel)
+                          </button>
+                          {!isDealer && (
+                            <button
+                              type="button"
+                              title="Overbook (+1 score penalty, disables Two Blackjacks breakthrough)"
+                              onClick={() =>
+                                updateEntry(p.seat, {
+                                  overbooked: !entry.overbooked,
+                                  l2Abs: !entry.overbooked && entry.l2Abs === 'two_bjs' ? 'none' : entry.l2Abs,
+                                })
+                              }
+                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                                entry.overbooked
+                                  ? 'border-amber-500 bg-amber-950/60 text-amber-200'
+                                  : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                              }`}
+                            >
+                              Overbook (+1)
+                            </button>
+                          )}
+                          <div
+                            className={`inline-flex items-center rounded-lg border text-xs ${
+                              (entry.curseDelta || 0) > 0
+                                ? 'border-purple-500/60 bg-purple-950/60 text-purple-200'
+                                : (entry.curseDelta || 0) < 0
+                                  ? 'border-emerald-500/60 bg-emerald-950/60 text-emerald-200'
+                                  : 'border-[#2a2f37] bg-[#121417] text-slate-300'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateEntry(p.seat, {
+                                  curseDelta: Math.max(-4, (entry.curseDelta || 0) - 1),
+                                })
+                              }
+                              disabled={(entry.curseDelta || 0) <= -4}
+                              className="px-2 py-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
+                              aria-label="Decrease Curse"
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span className="px-2 py-1.5 font-semibold whitespace-nowrap tabular-nums">
+                              Curse {formatSigned(entry.curseDelta || 0)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateEntry(p.seat, {
+                                  curseDelta: Math.min(8, (entry.curseDelta || 0) + 1),
+                                })
+                              }
+                              disabled={(entry.curseDelta || 0) >= 8}
+                              className="px-2 py-1.5 hover:text-white disabled:opacity-30 cursor-pointer"
+                              aria-label="Increase Curse"
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       {/* Row A: Fold & Absolute (=) Base Reset */}
                       <div className="flex flex-wrap items-center gap-2">
                         {!isDealer && (
@@ -766,10 +850,14 @@ export default function LiveScorekeeper() {
                               ] as const
                             ).map(([key, label]) => {
                               const active = entry.l2Abs === key;
+                              const twoBjBlocked =
+                                key === 'two_bjs' && config.level === 3 && !isDealer && Boolean(entry.overbooked);
                               return (
                                 <button
                                   key={key}
                                   type="button"
+                                  disabled={twoBjBlocked}
+                                  title={twoBjBlocked ? 'Overbooking cannot achieve Two Blackjacks (=-4)' : undefined}
                                   onClick={() =>
                                     updateEntry(p.seat, {
                                       folded: false,
@@ -792,7 +880,7 @@ export default function LiveScorekeeper() {
                                       quadBonus: key === 'quad' ? entry.quadBonus : 'none',
                                     })
                                   }
-                                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                                     active
                                       ? 'border-sky-500 bg-sky-950/60 text-sky-200'
                                       : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
@@ -977,16 +1065,10 @@ export default function LiveScorekeeper() {
                               onChange={(v) => updateEntry(p.seat, { winCount: v })}
                             />
                             <CounterButton
-                              label="2× Push (+0)"
-                              value={entry.doublePushCount}
-                              max={2}
-                              onChange={(v) => updateEntry(p.seat, { doublePushCount: v })}
-                            />
-                            <CounterButton
                               label="Push (+0)"
                               value={entry.pushCount}
-                              max={2}
-                              onChange={(v) => updateEntry(p.seat, { pushCount: v })}
+                              max={4}
+                              onChange={(v) => updateEntry(p.seat, { pushCount: v, doublePushCount: 0 })}
                             />
                             <CounterButton
                               label="2× Bust (+2)"

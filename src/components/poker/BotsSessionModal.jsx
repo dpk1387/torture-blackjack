@@ -1,7 +1,7 @@
 import React from 'react';
 import { Calendar, Play, Trash2, Trophy, Users, X } from 'lucide-react';
 import { BOT_DIFFICULTIES } from '@/lib/bots';
-import { computeFinalStandings } from '@/lib/tortureBlackjack';
+import { computeFinalStandings, formatEndConditionLabel } from '@/lib/tortureBlackjack';
 
 function formatScore(val) {
   const n = Number(val) || 0;
@@ -12,12 +12,14 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
   if (!session) return null;
 
   const level = session.setup?.level ?? session.game?.level ?? 0;
+  const isT31 = (session.setup?.variant || session.game?.variant) === 'torture31';
   const difficultyId = session.setup?.difficulty ?? session.game?.difficulty ?? 'medium';
   const diffLabel = BOT_DIFFICULTIES.find((d) => d.id === difficultyId)?.label || difficultyId;
   const seatCount = session.setup?.seats ?? session.game?.seats?.length ?? 6;
   const seatsLabel = seatCount === 2 ? 'Heads-up' : `${seatCount}-max`;
   const roundHistory = Array.isArray(session.roundHistory) ? session.roundHistory : [];
   const forfeits = session.setup?.forfeits || session.game?.forfeits || [];
+  const endCondition = session.game?.endCondition || session.setup?.endCondition;
   const standings = session.standings?.length
     ? session.standings
     : computeFinalStandings(session.game?.seats || [], level);
@@ -46,14 +48,20 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
               >
                 {isComplete ? 'Completed' : 'In Progress'}
               </span>
+              {isT31 && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase border bg-cyan-950/60 border-cyan-500/40 text-cyan-300">
+                  Torture 31
+                </span>
+              )}
               <h2 className="text-base font-bold text-white truncate">
-                {session.sessionName || `Torture Blackjack · Level ${level}`}
+                {session.sessionName || `${isT31 ? 'Torture 31' : 'Torture Blackjack'} · Level ${level}`}
               </h2>
             </div>
             <div className="text-xs text-slate-400 flex items-center gap-3 flex-wrap mt-1">
               <span>Level {level}</span>
               <span>{diffLabel}</span>
               <span>{seatsLabel}</span>
+              {endCondition && <span>{formatEndConditionLabel(endCondition, seatCount)}</span>}
               <span>{roundHistory.length} round{roundHistory.length === 1 ? '' : 's'} completed</span>
               {savedDate && (
                 <span className="flex items-center gap-1 text-slate-500">
@@ -115,7 +123,7 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
               <span className="text-[11px] text-slate-500">
                 {level === 1
                   ? 'Ranked by FP + Score sum (lower FP tiebreaker)'
-                  : level === 2
+                  : level >= 2
                     ? 'Ranked by FP (lowest first), then Score'
                     : 'Lower score wins'}
               </span>

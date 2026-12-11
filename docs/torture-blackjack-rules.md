@@ -1,220 +1,307 @@
 ---
-title: "Complete Rulebook (Single Page)"
-description: "Consolidated all-in-one reference covering Core Definitions, Scoring & Forfeits, Levels 0–2, Strategy Notes, and Go Mode status."
+title: "Complete Rulebook (Master Reference)"
+description: "Live-game master rulebook covering Levels 0–3, accurate tier-based cumulative Forfeit Points, Torture 31, and a level-by-level changes summary."
 ---
 
-# Torture Blackjack — Official Rules (Levels 0–2)
+# Torture Blackjack — Master Rulebook (Levels 0–3)
 
-Welcome to **Torture Blackjack**, a competitive twist on Blackjack where the goal is to keep your score as low as possible and avoid triggering table Forfeits.
+Welcome to **Torture Blackjack**, a competitive live table twist on Blackjack where **lower scores are better**. Instead of betting chips against the house, everyone at the table competes across multiple rounds with a standard physical deck to keep their cumulative score as low as possible—or drive it negative—while avoiding punishment thresholds called **Forfeits**.
 
-*Prerequisite: Standard Blackjack card values, hitting, standing, busting, and 21.*
-
----
-
-## 1. Core Definitions
-
-- **1.1 Participant:** Anyone actively playing in the current round (both Players and the Dealer).
-- **1.2 Player:** Any Participant at the table other than the current Dealer.
-- **1.3 The Table:** All Participants combined.
-- **1.4 Blackjack:** A 2-card total of 21 made from an Ace and a 10-value card (`10`, `J`, `Q`, or `K`). In Level 1 and Level 2, a 2-card 21 formed immediately after splitting also counts as a Blackjack for scoring. A 21 made with 3 or more cards is never a Blackjack. **Blackjack strictly beats a non-Blackjack 21.**
-- **1.5 Bust:** A hand whose total exceeds 21.
-- **1.6 Forfeit:** A table-assigned punishment triggered after reaching a Forfeit threshold and resetting back to `0` or lower (or immediately upon reaching `HFS` in Level 2).
-- **1.7 Lowest Forfeit Score (LFS):** The lowest score threshold that arms a Forfeit.
-- **1.8 Highest Forfeit Score (HFS):** The highest (last) Forfeit threshold offered at the table, immediately triggering the **Highest Forfeit (HF)** and resetting your score to `0`.
-- **1.9 Forfeit Points (FP):** Cumulative penalty points awarded each time a Participant performs a Forfeit (`1 FP` for the 1st forfeit, `2 FP` for the 2nd, `3 FP` for the 3rd, etc. — for example, after three forfeits you have `1 + 2 + 3 = 6 FP`).
-- **1.10 Standard Floor (Negative Limit):** The negative score limit (`-3` in Level 2) restricting how deep into negative points a Participant can drop without a **Breakthrough**. It is a cap on how negative you may go, **not** a protective minimum.
-- **1.11 Breakthrough:** A rare round achievement that unlocks a deeper Temporary Floor limit below `-3` until the Participant's score rises back to or above `-3`.
-- **1.12 Table Positions (Backward Naming from Button):** Positions are named counting backward from the Dealer Button (`BTN`, marked **`D`** on the button), never forward from `UTG` (and never using `SB`, `BB`, or `UTG+1`):
-  - **`BTN`** (Button / Dealer **`D`**) = 1st from Button (acts last)
-  - **`CO`** = 2nd from Button
-  - **`HJ`** = 3rd from Button
-  - **`LJ`** = 4th from Button
-  - **`UTG`** = 5th from Button *(fixed anchor)*
-  - **`-1`**, **`-2`**, **`-3`** = 6th, 7th, and 8th from Button
-  - **Table-Size Seat Lists (acting order, left of Button to Button):**
-    - **2-max:** `CO, BTN`
-    - **3-max:** `HJ, CO, BTN`
-    - **4-max:** `LJ, HJ, CO, BTN`
-    - **5-max:** `UTG, LJ, HJ, CO, BTN`
-    - **6-max:** `-1, UTG, LJ, HJ, CO, BTN`
-    - **7-max:** `-2, -1, UTG, LJ, HJ, CO, BTN`
-    - **8-max:** `-3, -2, -1, UTG, LJ, HJ, CO, BTN`
-  - **Positional Monotonicity:** `-3 < -2 < -1 < UTG < LJ < HJ < CO < BTN`. Adding or removing players only adds/removes `-N` seats; it never changes the toolkit of `UTG`, `LJ`, `HJ`, `CO`, or `BTN`.
-  - **Hand Exposure by Table Size (Level 2):** Only these positions must expose 1 initial Upcard (choosing which of their 2 cards, `Card 1` or `Card 2`, to flip face up):
-    - **2–4 max:** `BTN`
-    - **5–6 max:** `BTN, CO`
-    - **7–8 max:** `BTN, CO, HJ`
-    *(All other seats keep both initial hole cards secret.)*
+*Prerequisite: Standard Blackjack card values (`Ace = 1 or 11`, `10/J/Q/K = 10`), hitting, standing, busting (`> 21`), and `21`. For terminology (`=`, `+/-`, Blackjack, Upcard, etc.) and backward table positions (`-3` through `BTN`/`D`), see [Definitions & Positions](/docs/definitions). For mathematical EV analysis and play charts per level, see the [Strategy Guide](/docs/strategy).*
 
 ---
 
-## 2. General Scoring Mechanics
+## 1. Level 0 — Base Game
 
-Torture Blackjack uses golf-style cumulative scoring where **lower scores are better**.
+### 1.1 Setup, Deal & Turn Flow
+- **Starting Setup & Per-Round Shuffle:** Every Participant starts at **`0`**. Choose a random starting Dealer (`D`); the Dealer button rotates clockwise one seat after every round. Shuffle a **fresh 52-card deck before every round** (no persistent shoe across rounds).
+- **No Splits or Forfeits:** Pair splitting, doubling down, folding, and Forfeits do not exist in Level 0.
+- **The Deal:** Deal **2 cards face up** to every Player, and **1 card face up + 1 hole card face down** to `D`.
+- **Immediate Natural Blackjack:** Any Player dealt a natural 2-card Blackjack leaves it revealed and skips their Hit/Stand turn.
+- **Player Turns:** Moving clockwise left of `D`, each active Player may **Hit** (draw a card face up) or **Stand**. Exceeding `21` busts immediately.
+- **Dealer Turn (`S17`):** After all Players finish, `D` flips their hole card face up and plays strictly under **S17** (must **Hit** on `16` or lower; must **Stand** on all `17`s or higher, including **Soft `17`**).
 
-- **2.1 Absolute Scores (`=`):** Operators with `=` (e.g., `=-5`) overwrite your score directly to that value, clearing prior points.
-- **2.2 Relative Scores (`+/-`):** Operators without `=` (e.g., `+0`, `-1`, `+2`) add to or subtract from your Base Score.
-- **2.3 Mandatory Resolution Order:** Folding (`0`) is neither an Absolute nor a Relative modifier — it is a "no change, exit" action that **bypasses the scoring pass entirely**. For all non-folded Participants, every round resolves in strict order:
-  1. **Absolute (`=`)** resets resolve first to establish the round's Base Score (if none apply, Base Score is your previous score).
-  2. **Relative (`+/-`)** modifiers always add onto that Base Score (`End Score = Base + Relative`).
-  3. **Negative Floor Limit (Level 2):** Enforce the active floor limit (`-3` or Temporary Floor) on how negative your score can go (relaxed only when a Breakthrough triggers).
-  4. **Forfeit & HF Check (Levels 1–2):** Update Armed status, immediate `HFS` resets, and cumulative Forfeit Points.
-- **2.4 Arming & Triggering Forfeits (Levels 1–2):**
-  1. Reaching or exceeding `LFS` **arms** a Forfeit. While armed, keep playing and track the highest threshold you reach.
-  2. **Hitting `HFS`** (Level 2) **immediately triggers the Highest Forfeit (HF)**, **resets your score to `0`**, clears your armed status, and awards cumulative `FP`. Otherwise, **being forfeit armed and then dropping to `0` or lower** through normal scoring triggers the Forfeit for the highest threshold you reached and awards cumulative `FP` (`1` for the 1st forfeit, `2` for the 2nd, `3` for the 3rd — e.g., after three forfeits you have `1 + 2 + 3 = 6 FP`).
-- **2.5 Final Game Ranking:** In **Level 1**, Participants are ranked by **`End Score + FP`** (lowest wins), with ties broken by **fewer Forfeit Points**. In **Level 2**, Participants are ranked by **lowest Forfeit Points (`FP`) first**, with **Current Score** as the tiebreaker (no sum).
-- **2.6 Game End Conditions (Play Bots):** Sessions may end automatically by selecting one of the following end conditions (or played until manually finished via **No Limit**):
-  - **Rounds:** Play an exact number of rounds (default `3 × table size`, e.g., `18` rounds at 6-max).
-  - **Orbits:** Play a fixed number of full Dealer orbits (default `3` orbits = `3 × table size` rounds).
-  - **Forfeit-out *(Levels 1–2)*:** End when any Participant completes a set number of forfeits (count of forfeits performed, **not** FP earned; default `3`).
-  - **FP-out *(Levels 1–2)*:** End when any Participant reaches a set number of Forfeit Points (default `6`).
+### 1.2 Level 0 Head-to-Head Scoring & Standings
+Players compete strictly against `D` (**Natural Blackjack strictly beats a 3+-card `21`**):
 
----
+| Outcome | Operator | Condition |
+| :--- | :--- | :--- |
+| **Blackjack** | **`=-1`** *(Absolute)* | Natural 2-card Blackjack when `D` does **not** hold Blackjack. Sets score to `-1`. |
+| **Push** | **`=0`** *(Absolute)* | Tie `D`, beat `D` without Blackjack (including when `D` busts and you don't), or both hold Blackjack. Sets score to `0`. |
+| **Loss** | **`+1`** *(Relative)* | Lower non-busted hand than non-busted `D` (including a 3+-card `21` vs. Dealer Blackjack). |
+| **Bust** | **`+1`** *(Relative)* | Exceed `21` (applies even if `D` also busts). |
 
-## 3. Level 0 — Base Game
-
-- **3.1 Setup & Deck:** Level 0 uses a **persistent 52-card deck** that reshuffles only when empty. Choose a random Dealer (`BTN`); the button rotates clockwise each round. No Splits or Forfeits are used.
-- **3.2 The Deal:** Players receive **2 cards face up**. The Dealer receives **1 upcard** and **1 hole card** (face down).
-- **3.3 Immediate Blackjack:** Any Player dealt a natural Blackjack reveals it immediately and skips their turn.
-- **3.4 Player Turns:** Starting to the Dealer's left and moving clockwise, Players may **Hit** or **Stand**.
-- **3.5 Dealer Turn:** After all Players act, the Dealer reveals their hole card and follows **H17** (must Hit on `16` or `Soft 17`, must Stand on `Hard 17` or higher).
-- **3.6 Head-to-Head Scoring:** Players compete strictly against the Dealer (not each other). Natural Blackjack strictly beats a 3+-card 21:
-  - **Blackjack (`=-1`):** Natural Blackjack when the Dealer does not have Blackjack.
-  - **Push (`=0`):** Tie the Dealer, beat the Dealer without Blackjack, or both hold Blackjack.
-  - **Loss (`+1`):** Lower non-busted hand than a non-busted Dealer (including a 3+-card 21 against Dealer Blackjack).
-  - **Bust (`+1`):** Exceed 21 (applies even if the Dealer also busts).
+- **Ranking:** Lowest **Current Score** wins.
 
 ---
 
-## 4. Level 1 — Splits, Forfeits & The Junk Chain
+## 2. Level 1 — Hidden Deal, 1-Card Junk Chain, Fold, Splits & Forfeits
 
-- **4.1 Overview:** Level 1 introduces hidden initial dealing, the **Junk Chain**, integrated **Fold (`0`)** with **Junk-Blind** carryover, pair splits, table-wide competition, and **Forfeits**.
-- **4.2 Per-Round Shuffle & Deal:** Level 1 reshuffles a **fresh 52-card deck at the start of every round** (no persistent shoe across rounds). Everyone (including the Dealer **`BTN`**) receives **2 cards face down**.
-- **4.3 Integrated Turn Flow, Fold & Junk-Blind:**
-  1. **Turn Order:** Action moves clockwise starting from the first active seat left of `BTN`. Each Player completes their turn before passing clockwise.
-  2. **Inspect Your Hand:** When action reaches a non-Dealer Player, they peek at their 1st hole card and then **See 2nd Card** privately before entering their Junk Chain turn.
-  3. **Junk Turn & Fold Option:** After inspecting the face-up **Junk Card** (unless **Junk-Blind**), at the start of your Junk turn and **before swapping**, you may:
-     - **Fold (`F`):** Score change is `0` (bypasses scoring), you exit the round, you do **not** swap the Junk Card (it passes unchanged to the next Player), and you do **not** reveal your peeked hole card or an upcard (**Fold Info Denial**).
-     - **Swap (`[1]` / `[2]`) or Pass (`Space`):** Exchange the Junk Card with either hole card (passing the replaced card) or Pass without swapping, then immediately flip **1 card face up** and leave the other face down.
-  4. **Junk-Blind (Deferred Fold Cost):** A Player who folded last round is **Junk-Blind** this round — they must take their Junk turn **without inspecting the Junk Card** (they may Fold again, Swap blind, or Pass blind). Status clears after completing one Junk turn, does not apply to the Dealer (`BTN`), and does not stack (binary, one round).
-  5. **Fold Restrictions (No Streak Cap):** There is **no consecutive fold cap**. However, you still **cannot fold** if your current score is **negative (`< 0`)**, if you are the **Dealer (`BTN`)**, or if you are the **last remaining active non-Dealer Player**.
-- **4.4 The Junk Chain Completion:**
-  1. **No Early BJ Reveal:** Players do **not** reveal Blackjacks early. After the Junk Chain concludes, the Hero always sees both of their own cards regardless of whether they folded.
-  2. **Dealer Turn (`BTN`):** When the Junk Chain reaches `BTN`, the Dealer looks at their 2 cards, chooses 1 to flip face up as their **Upcard**, and may Swap the Junk Card with either card or Pass. Afterward, the final Junk Card is set aside face down and Player Turns begin.
-- **4.5 Player & Dealer Turns:**
-  1. **Splits:** On their first action, an active Player with two equal-value cards may **Split** once into 2 hands (no resplits), receiving 1 additional card per hand.
-  2. **Hidden Information & Bust Reveal:** A Player's cards remain partially hidden (1 upcard + 1 downcard, plus any hit cards) until they **Bust** or the round ends. If a Player busts a **Split** hand, they only show the split hand they busted on, not all split hands.
-  3. **Dealer Turn:** The Dealer reveals their hole card and plays under **H17**.
-- **4.6 Table-Wide Competition:** Every non-busted active hand at the table (including the Dealer's; folded players do not participate) competes against all other non-busted active hands (**Blackjack beats a non-Blackjack 21**):
-  - **Win:** Ties or holds the highest non-busted hand at the table.
-  - **Loss:** Holds the lowest non-busted hand at the table (only if strictly below the highest hand).
-  - **Push:** Any non-busted hand between the highest and lowest hands (or when all non-busted hands tie).
-- **4.7 Level 1 Scoring (Absolute First, Then Relative):**
-  *Priority Rule: Folded players bypass scoring (`0` change). If Blackjack or Win applies, Push does not apply. Loss and Bust always apply.*
-  - **Blackjack (`=-2` per BJ)** — Absolute `=`
-  - **Win (`=-1` per Win)** — Absolute `=`
-  - **Push (`=0`)** — Absolute `=`
-  - **Loss (`+1` per Loss)** — Relative `+`
-  - **Bust (`+1` per Bust)** — Relative `+`
-  - **Standings Ranking:** Players are ranked by lowest **`Current Score + FP`** sum, with **lower Forfeit Points (FP)** breaking ties.
+### 2.1 Per-Round Shuffle, Hidden Deal & 1-Card Junk Chain
+- **Fresh 52-Card Deck & Hidden Deal:** Reshuffle all 52 cards before every round. Deal **2 cards face down** to every Participant (including `D`), and place **1 face-down Junk Card** in play to start the Junk Chain.
+- **Turn Order & Private Hand Check:** Action moves clockwise starting from the first active seat left of `D`. Each non-Dealer Player privately checks both hole cards (peeking the 1st card, then checking the 2nd) before taking their Junk turn. *(Natural Blackjacks do **not** reveal early—they skip their Junk turn and Hit/Stand action automatically until showdown.)*
+- **Swap or Pass & Upcard:** After peeking at the Junk Card (unless **Junk-Blind**), a non-folding Player either **Swaps** the Junk Card face down with one of their two hole cards (passing the discarded card clockwise as the new Junk Card) or **Passes** it unchanged, then immediately flips **1 of their hole cards face up** as their Upcard while leaving the other face down.
+- **Dealer (`D`) Junk Turn:** When the Junk Card reaches `D`, the Dealer secretly inspects both hole cards and the Junk Card, Swaps or Passes, flips **1** card face up as their Upcard, and sets the final Junk Card aside face down before Hit/Stand play begins.
 
----
+### 2.2 Fold (`0`) & Junk-Blind
+- **Optional Fold:** At the start of your Junk turn—after looking at your allowed Junk Card(s) (unless Junk-Blind) and **before swapping**—an eligible Player may declare **Fold**:
+  - **Bypass Scoring (`0`):** Your score does not change, and you exit the round.
+  - **Junk Unchanged & Fold Info Denial:** Do **not** swap any Junk Card (pass it face down unchanged) and reveal **none** of your hole cards.
+- **Junk-Blind (Deferred Fold Cost):** Any Player who folded in the previous round enters the next round **Junk-Blind**—they must resolve their Junk turn **without looking at any Junk Card** (they may Fold again, Swap blindly, or Pass blindly). Status clears after one Junk turn, does not stack, and never applies to `D`.
+- **Fold Restrictions:** **No consecutive fold streak cap.** However, you **cannot fold** if your entering score is **negative (`< 0`)**, if you are **`D`**, or if you are the **last remaining active non-Dealer Player**.
 
-## 5. Level 2 — Doubles, 2-Card Junk Chain, Quad Splits & Breakthroughs
+### 2.3 Pair Splits & `S17` Dealer
+- **Pair Splits:** On a hand's first action, an active Player holding two equal-value cards (including different `10`-value cards like `K-10` or `Q-J`) may **Split once** into 2 hands (no resplits), receiving 1 additional card per hand. In **Levels 1–3**, a 2-card `21` formed immediately after splitting counts as a **Blackjack** for scoring.
+- **Bust-Only Split Reveal:** Hole cards remain partially hidden (Upcard + 1 downcard, plus face-up hit cards) until Bust or showdown. When splitting in Levels 1–3, all initial split base cards stay face down (hidden) while newly drawn split cards are dealt face up; busting a **Split** hand reveals **only the split hand you busted on**, leaving your other hand(s) hidden until played.
+- **Dealer Turn (`S17`):** `D` flips their hole card face up and plays under **S17** (hits `16` or lower; stands on all `17`s including Soft `17`).
 
-- **5.1 Overview & Per-Round Shuffle:** Level 2 reshuffles a **fresh 52-card deck at the start of every round** (no persistent shoe across rounds), upgrades the Junk Chain to **2 Junk Cards (`A` and `B`)** with **table-size positional inspection (1 vs 2 cards)** and **positional hand exposure**, frees the Dealer from casino hit/stand rules, adds **Double Down**, **Quad Splits**, a **Standard Floor (`-3`)** negative limit with **Breakthroughs**, and shifts almost all standard scoring into **Relative (`+/-`)** modifiers (with **Push as `+0`**).
+### 2.4 Table-Wide Competition & Level 1 Scoring
+At showdown, every non-busted active hand at the table (including `D`; folded players excluded) competes simultaneously (**Blackjack strictly beats non-Blackjack `21`**):
+- **Win:** Sole or tied **highest** non-busted hand at the table.
+- **Loss:** Sole or **tied lowest** non-busted hand at the table (when strictly below the highest hand). *Tying for lowest still counts as a Loss (`+1`).*
+- **Push:** Any non-busted hand strictly between the highest and lowest hands.
 
-### 5.2 Integrated Turn Flow, Fold & Junk-Blind
-- **5.2.1 Turn Flow:** Action moves clockwise starting left of `BTN`. Each Player resolves their hand check and Junk Chain turn (including optional Fold) before passing clockwise.
-- **5.2.2 Hand Check:** When action reaches a non-Dealer Player, they peek at their 1st hole card and then **See 2nd Card** privately before starting their Junk Chain decision.
-- **5.2.3 Fold During Junk Turn:** At the start of your Junk turn, **after inspecting your Junk Card(s)** (unless Junk-Blind) and **before swapping**, you may **Fold (`F`)**:
-  - **Fold Effect:** Your net score change is **`0`** (bypasses the scoring pass completely), you exit the round, you do **not** swap any Junk Card (the Junk Cards pass unchanged to the next player), and you reveal **no** peeked hole card or upcard (**Fold Info Denial**).
-- **5.2.4 Junk-Blind & Fold Restrictions (No Streak Cap):**
-  - **Junk-Blind (Deferred Fold Cost):** A Player who folded last round is **Junk-Blind** this round and must take their Junk turn **without inspecting any Junk Card** (swap blind, pass blind, or fold). Status clears after completing one Junk turn, does not apply to the Dealer (`BTN`), and does not stack (binary, one round).
-  - **Fold Restrictions:** There is **no consecutive fold cap** in Level 2. You still **cannot fold** if your current score entering the round is **negative (`< 0`)**, if you are the **Dealer (`BTN`)**, or if you are the **last remaining active non-Dealer Player**.
+*Resolution Order: Fold (`0`) bypasses scoring completely. Otherwise resolve **Absolute (`=`)** first (setting Base Score, or keeping your previous score if none apply), then **Relative (`+/-`)**, then **Forfeits**. If Blackjack or Win applies, Push does not apply; Loss and Bust always apply.*
 
-### 5.3 Junk Chain, Positional Reads & Hand Exposure
-- **5.3.1 Initial Draw:** **2 Junk Cards (`A` and `B`)** are placed face down to begin the Junk Chain clockwise among active Participants starting left of `BTN`.
-- **5.3.2 Base Actions & Touch-Move:** Everyone may always **Swap** (`A <-> 1`, `A <-> 2`, `B <-> 1`, `B <-> 2`, or **Switch Both**) or **Pass**. Under the **Touch-Move Rule**, if a 1-card-inspection player touches the Junk Card they chose not to look at, they are required to take it (blind swap).
-- **5.3.3 Junk Inspection by Position & Table Size:** Unless **Junk-Blind**, the number of Junk Cards you get to look at depends on table size and position:
-  - **2–4 max:** `BTN` (`D`) sees **both (`2`)** Junk Cards; everyone else sees **`1`**.
-  - **5–6 max:** `BTN` and `CO` see **both (`2`)** Junk Cards; everyone else sees **`1`**.
-  - **7–8 max:** `BTN`, `CO`, and `HJ` see **both (`2`)** Junk Cards; everyone else sees **`1`**.
-- **5.3.4 Universal Exposure Choice & Positional Upcards:** Only these positions must expose 1 initial Upcard at each table size:
-  - **2–4 max:** `BTN` (`D`)
-  - **5–6 max:** `BTN, CO`
-  - **7–8 max:** `BTN, CO, HJ`
-  Every exposing seat **chooses which of its 2 cards (`Card 1` or `Card 2`) to flip face up** immediately after completing its Junk Chain action (unless it folded). All other seats (`LJ`, `UTG`, `-1`, `-2`, `-3`, plus `CO` at 2–4 max and `HJ` at 3–6 max) keep both initial hole cards **secret**.
-- **5.3.5 Dealer Junk Turn (`BTN` Always Plays Junk Chain):** The Dealer (`BTN` / `D`) **always gets a Junk turn** (never skipped). Following the same universal exposure rule in **5.3.4**, `BTN` resolves their Junk action first, then chooses 1 of their 2 cards to flip face up as their **Upcard** (this is the general rule for all exposing seats, not a Dealer-only rule). Afterward, both Junk Cards are set aside face down and Player Turns begin.
-- **5.3.6 Face-Up Action Cards & Bust Reveal:** Any new card dealt afterward due to a **Hit**, **Split**, or **Double Down** is dealt **face up** (initial secret hole cards remain hidden underneath). If a Player **Busts**, they must immediately reveal all cards in the busted hand; if a Player busts a **Split** (or **Quad Split**) hand, they **only show the split hand they busted on**, not all split hands.
+| Outcome | Operator | Condition |
+| :--- | :--- | :--- |
+| **Fold** | **`0`** *(Bypass)* | Exits at start of Junk turn before swapping; score unchanged, triggers Junk-Blind next round |
+| **Blackjack** | **`=-2`** *(Absolute)* | Per Blackjack hand (resets score to `-2`) |
+| **Win** | **`=-1`** *(Absolute)* | Per non-Blackjack winning hand (resets score to `-1`) |
+| **Push** | **`=0`** *(Absolute)* | Strictly between highest and lowest non-busted hands (resets score to `0`) |
+| **Loss** | **`+1`** *(Relative)* | Per non-busted hand holding the **sole or tied lowest** table total (when below highest) |
+| **Bust** | **`+1`** *(Relative)* | Per hand exceeding `21` |
 
-### 5.4 How the Dealer Plays (Free Play)
-In Level 2, the Dealer (`BTN`) is a full strategic Participant—**not** an automated house hand:
-- **5.4.1 No S17 / H17 Restriction:** The Dealer is **not** required to hit on 16 or stand on 17 and may Hit or Stand on **any total**.
-- **5.4.2 Turn Timing:** The Dealer acts **last** after all active Players finish, flipping their hole card face up before acting.
-- **5.4.3 Allowed Dealer Actions:** The Dealer may **Hit**, **Stand**, **Split** once on equal-value initial cards (**no resplits** and **no Quad Splits**), and **Double Down** (initial hand or immediately after splitting).
-- **5.4.4 Dealer No-BJ Win:** If the Dealer holds the sole or tied highest total **without** having a Blackjack and **no active standard Player busts**, the Dealer earns **Dealer No-BJ Win (`-2`)**, and every active Player who did not tie the Dealer for highest total receives **Lose to No-BJ Dealer (`+2`)**.
+### 2.5 Forfeits, Threshold Tiers & Cumulative `FP`
+Before a match begins, the table assigns ordered **Forfeit Tiers** with ascending positive score thresholds—for example: **Forfeit 1 (`1 FP`) at `3`**, **Forfeit 2 (`2 FP`) at `5`**, **Forfeit 3 (`3 FP`) at `8`**, **Forfeit 4 (`4 FP`) at `10`**, etc.
 
-### 5.5 Double Down
-- **5.5.1 Eligibility:** A Participant may **Double Down** on their initial 2-card hand or immediately after a standard Split (Double After Split).
-- **5.5.2 Effect:** Doubling Down deals **exactly 1** additional card and doubles that hand's Win (`-2`), Loss (`+2`), or Bust (`+2`) stakes. A doubled hand that **Pushes** scores **`+0`** (neutral, unchanged).
-- **5.5.3 Restriction:** Participants cannot Double Down on hands created by a **Quad Split**.
+| Assigned Forfeit Tier | `FP` Awarded When Performed |
+| :--- | :--- |
+| **Forfeit 1** *(Lowest Forfeit Score, `LFS`)* | **`+1 FP`** |
+| **Forfeit 2** | **`+2 FP`** |
+| **Forfeit 3** | **`+3 FP`** |
+| **Forfeit 4** | **`+4 FP`** |
 
-### 5.6 Quad Splits
-- **5.6.1 Trigger:** If a Player holds **4 cards of the same rank** or **2 pairs** across their hand(s), they **must** perform a **Quad Split** into 4 separate hands.
-- **5.6.2 Deal & Ordering:** The Dealer deals 1 card **face down** to each of the 4 split hands. The Player assigns them as Hand 1, Hand 2, Hand 3, and Hand 4 before playing.
-- **5.6.3 Dealer-Only Comparison:** Quad Split hands compete **strictly against the Dealer's hand(s)**, not other Players:
-  - *Single Dealer Hand:* Higher total = **Win**, equal = **Push**, lower or bust = **Loss**.
-  - *Dealer Split (2 Hands):*
-    - **Win:** Beats at least 1 Dealer hand and loses to neither (`2W` or `1W + 1P`).
-    - **Loss:** Busts, or loses to at least 1 Dealer hand and beats neither (`2L` or `1L + 1P`).
-    - **Push:** Beats 1 and loses to 1, or ties both (`1W + 1L` or `2P`).
-- **5.6.4 Quad Split Scoring (Absolute `=`):** Written in `Win-Push-Loss` (`W-P-L`) form:
-  - **True Sweep (`4-0-0`):** `=-5` *(if all four hands are `21`, becomes **Apex `=-7`**; if all four hands are Blackjacks, becomes **God `=-8`**—both still count even if the Dealer has Blackjack)*.
-  - **Freefall (`0-0-4`):** `=max(LFS, previous score + 3)`.
-  - **All Other Records:** `=(# of Losses) - (# of Wins)`.
+- **Arming:** Reaching or exceeding **`LFS`** sets you to **Forfeit Armed**. While armed, keep playing and track the **highest forfeit threshold you reach** before recovering.
+- **Triggering & Cumulative `FP`:** When you are Forfeit Armed and finish a round back at **`0` or lower (`<= 0`)**, you perform the **forfeit assigned to the highest threshold you crossed** during that armed stretch, add **that tier's `FP`** to your cumulative **`FP` total**, and clear Armed status.
+- **Example (Forfeits assigned at `3`, `5`, and `8`):**
+  - If your score climbs to **`4`** before dropping back to `0`, you crossed the `3` threshold (`Forfeit 1`), so you perform Forfeit 1 and earn **`1 FP`**.
+  - If instead your score climbs to **`7`** before falling back to `0`, you crossed the `5` threshold (`Forfeit 2`), so you perform Forfeit 2 and earn **`2 FP`**.
+  - Your total **`FP`** is simply the **cumulative sum** of the `FP` values from all forfeits you have performed (e.g., doing Forfeit 2 and later Forfeit 1 gives `2 + 1 = 3 FP`).
 
-### 5.7 Standard Floor (Negative Limit) & Breakthroughs
-- **5.7.1 Standard Floor (`-3`):** The Standard Floor (`-3`) is a **limit on how negative you may go** without a **Breakthrough** — **not** a protective minimum (it never prevents your score from rising higher).
-- **5.7.2 Breakthrough Triggers:** Earning **Two Blackjacks (`=-4`)**, **True Sweep (`4-0-0`)**, **Apex**, or **God** triggers a Breakthrough, setting a deeper **Temporary Floor** equal to the negative score just reached (e.g., `-4` or `-5`).
-- **5.7.3 Clearing the Temporary Floor:** The Temporary Floor remains active until the Participant's score reaches or rises mathematically above `-3`, at which point their negative limit returns to `-3`.
-
-### 5.8 Level 2 Scoring Table & Resolution Order
-Folding (`0`) bypasses scoring completely. For all active Participants, resolve **Section 1 (`=`)** first to set the Base Score, then add **Section 2 (`+/-`)**, then apply the **Negative Floor Limit** and **Forfeit/HF check**:
-
-1. **Absolute (`=`) — Sets Base Score (Resolves 1st)**
-   - **Quad Split:** `=(Losses - Wins)` *(or `True Sweep =-5`, `Apex =-7`, `God =-8`, `Freefall =max(LFS, prev + 3)`)*
-   - **Two Blackjacks:** `=-4` *(Breakthrough — flat `-4` regardless of other Blackjacks)*
-2. **Relative (`+/-`) — Always Adds to Base Score (Resolves 2nd)**
-   - **Blackjack** *(pick highest applicable tier if Two Blackjacks did not apply)*:
-     - **Sole Blackjack:** `-3`
-     - **Blackjack:** `-2`
-   - **Win:**
-     - **Dealer No-BJ Win:** `-2`
-     - **Double Win:** `-2` per doubled win
-     - **Win:** `-1` per win
-   - **Push:**
-     - **Push:** `+0` per push *(no change to Base Score)*
-     - **Double Push:** `+0` per doubled push *(neutral, no change to Base Score)*
-   - **Bust:**
-     - **Double Bust:** `+2` per doubled bust
-     - **Bust:** `+1` per bust
-   - **Loss:**
-     - **Lose to No-BJ Dealer:** `+2`
-     - **Double Loss:** `+2` per doubled loss
-     - **Loss:** `+1` per loss
-3. **Negative Floor Limit & Forfeits (Resolves 3rd)**
-   - Enforce the active floor limit (`-3` or active Temporary Floor) so scores cannot drop more negative than that limit unless a Breakthrough just triggered.
-   - Reaching or exceeding **`LFS`** arms a Forfeit. **Hitting `HFS`** immediately triggers the **Highest Forfeit (HF)**, **resets your score to `0`**, clears armed status, and awards cumulative `FP`. Otherwise, **being forfeit armed and then dropping to `0` or lower** by normal scoring triggers the highest forfeit threshold you reached and awards cumulative `FP` (e.g., after three forfeits you have `1 + 2 + 3 = 6 FP`).
-   - **Standings Ranking:** Players are ranked by lowest **Forfeit Points (FP)** first, then lowest **Current Score** as the tiebreaker (no sum).
-
-### 5.9 Designer's Strategy Notes
-- **5.9.1 Positive-Score Aggression:** When your score is positive, standing on 17–18 is usually losing: Push (`+0`) stalls at a positive score, Loss/Bust (`+1`) worsens your score, and Bust and Loss cost the same. A positive-score player should hit 17–18 to chase table-high, accepting bust risk at no extra cost over a likely loss. When negative, the strategy inverts: stand on 17–18 to protect the score.
-- **5.9.2 Mid-Total Doubling:** Doubling on 12–14 can be correct here because the Junk Chain removes 10s/Aces within the round (lowering bust risk on the depleted single-round deck) and scoring is table-relative (you need table-high, not 21). This is a within-round read, not a cross-round count (since Levels 1 and 2 reshuffle a fresh 52-card deck every round).
-- **5.9.3 Position Gradient:** Early seats are information-poor (1 Junk Card read) but unreadable; late seats gain **2-card Junk reads** as the table grows while carrying matching exposure costs (**2–4 max:** `BTN`; **5–6 max:** `BTN, CO`; **7–8 max:** `BTN, CO, HJ`). Do not "fix" late position by removing its exposure cost or early position by giving it late privileges — balance is maintained by Positional Monotonicity.
+- **Level 1 Standings Ranking:** Lowest **`Current Score + FP`** sum wins, with lower **`FP`** breaking ties.
 
 ---
 
-## 6. Go Mode (Currently Disabled)
+## 3. Level 2 — 2-Card Junk Chain, Positional Exposure, Free-Play Dealer, Doubles, Quad Splits & Floor
 
-- **6.1 Status:** **Go Mode** is visible on the main menu but is **disabled for now** and cannot be started while under development. Use **Start Game** (Play Bots) or **Live Scorekeeper** for active sessions.
+Level 2 retains Level 1's per-round 52-card shuffle, hidden deal, **Fold (`0`)**, and **Junk-Blind** rules, while introducing positional 2-card Junk reads, Free-Play Dealer, Double Down, Quad Splits, Negative Floor & Breakthroughs, Immediate `HFS` resets, and Relative (`+/-`) scoring.
+
+### 3.1 2-Card Junk Chain (`A` & `B`), Positional Reads & Exposure
+Two face-down Junk Cards (**`A`** and **`B`**) pass clockwise starting left of `D`:
+
+| Table Size | Looks at Both (`2`) Junk Cards (`A` & `B`) & Exposes 1 Upcard | Looks at `1` Junk Card (`A` or `B`) & Keeps Both Cards Secret |
+| :--- | :--- | :--- |
+| **2–4 max** | `BTN` (`D`) | Everyone else |
+| **5–6 max** | `BTN`, `CO` | Everyone else |
+| **7–8 max** | `BTN`, `CO`, `HJ` | Everyone else |
+
+- **Actions & Touch-Move:** Swap 1 hole card with either `A` or `B`, **Switch Both** hole cards for both `A` and `B`, **Pass** both unchanged, or **Fold (`0`)** before swapping. Under the **Touch-Move Rule**, if a 1-card-inspection seat touches the Junk Card they chose *not* to look at, they must take it (blind swap).
+- **Universal Exposure Choice:** Immediately after completing their Junk action (unless folded), every seat in the 2-card-vision column **chooses which of their 2 initial cards to flip face up** as their Upcard. All earlier seats keep both initial cards **secret** (face down).
+- **Dealer Junk Turn:** `BTN` (`D`) **always receives a Junk turn**, resolves `A`/`B`, and exposes 1 chosen Upcard before setting both final Junk Cards aside face down.
+- **Action Cards & Bust Reveal:** Any card drawn afterward from **Hit**, **Split**, or **Double Down** is dealt **face up**. Busting reveals the busted hand immediately; busting a **Split** or **Quad Split** reveals **only that busted split hand**.
+
+### 3.2 Free-Play Dealer (`D`) & Double Down
+- **Free-Play Dealer (`D`):** No S17/H17 restriction—`D` acts last, flips their hidden card face up, and may **Hit** or **Stand** on any total, **Split once** on equal-value initial cards (no resplits and **no Quad Splits**), and **Double Down** (initial hand or DAS).
+- **Dealer No-BJ Win:** If `D` finishes with the sole or tied highest total **without** Blackjack and **no active standard Player busts**, `D` scores **`Dealer No-BJ Win (-2)`**, and every active Player who did not tie `D` for highest receives **`Lose to No-BJ Dealer (+2)`**.
+- **Double Down:** Available to any Participant on an initial 2-card hand or immediately after a standard Split (**DAS**); unavailable on Quad Splits. Draws **1** card face up and doubles Win (`-2`), Loss (`+2`), or Bust (`+2`); doubled Push stays **`+0`**.
+
+### 3.3 Mandatory Quad Splits
+- **Trigger:** If a Player holds **4 cards of the same rank** or **2 pairs** across their hand(s), they **must** perform a **Quad Split** into 4 separate hands.
+- **Deal & Ordering:** `D` deals 1 card face down to each of the 4 hands; the Player assigns them as Hand 1–4 before playing.
+- **Dealer-Only Comparison:** Quad Split hands compete **strictly against `D`**, not other Players:
+  - *Vs. 1 Dealer Hand:* Higher = **Win**, equal = **Push**, lower or bust = **Loss**.
+  - *Vs. Split Dealer (2 Hands):* **Win** (`2W` or `1W + 1P`), **Loss** (bust, `2L`, or `1L + 1P`), **Push** (`1W + 1L` or `2P`).
+- **Quad Split Scoring (`Absolute =`, written `W-P-L`):**
+
+| Quad Split Outcome | Record / Condition | Score (`=`) | Notes |
+| :--- | :--- | :--- | :--- |
+| **True Sweep** | `4-0-0` | **`=-5`** | Triggers **Breakthrough** |
+| **Apex** | `4-0-0` *(all four hands are `21`)* | **`=-7`** | Triggers **Breakthrough** *(counts even vs. Dealer Blackjack)* |
+| **God** | `4-0-0` *(all four hands are Blackjacks)* | **`=-8`** | Triggers **Breakthrough** *(counts even vs. Dealer Blackjack)* |
+| **Freefall** | `0-0-4` | **`=max(LFS, previous score + 3)`** | Sets score to at least `LFS` |
+| **All Other Records** | Any other `W-P-L` | **`=(# of Losses) - (# of Wins)`** | Sets Base Score directly |
+
+### 3.4 Immediate `HFS`, Standard Floor (`-3`) & Breakthroughs
+- **Immediate Highest Forfeit (`HFS`):** In Levels 2–3, the highest assigned forfeit threshold acts as **`HFS`**. Reaching or exceeding `HFS` immediately triggers that top forfeit tier at the end of the round, adds its tier `FP` to your cumulative total, clears Armed status, and **resets your score directly to `0`**.
+- **Standard Floor (`-3`):** Limits how negative your score can go without a **Breakthrough** (`-3` cap, never prevents scores from rising higher).
+- **Breakthroughs:** Earning **Two Blackjacks (`=-4`)**, **True Sweep (`=-5`)**, **Apex (`=-7`)**, or **God (`=-8`)** bypasses `-3` and locks in a deeper **Temporary Floor** equal to the negative score just reached until your score rises mathematically to or above **`-3`** (`>= -3`).
+
+### 3.5 Complete Level 2 Scoring Table & Standings
+*Resolution Order: **Fold (`0`)** bypasses scoring. Otherwise resolve **Absolute (`=`)**, then **Relative (`+/-`)**, then **Floor Clamp**, then **Forfeits & HFS**.*
+
+| Category | Outcome | Operator | Notes |
+| :--- | :--- | :--- | :--- |
+| **Bypass** | **Fold** | **`0`** | No score change; exits round; triggers Junk-Blind next round |
+| **Absolute (`=`)** | **Quad Split** | `=(L - W)` / `=-5` / `=-7` / `=-8` / Freefall | Sets Base Score (`True Sweep`/`Apex`/`God` trigger Breakthrough) |
+| **Absolute (`=`)** | **Two Blackjacks** | **`=-4`** *(Breakthrough)* | Flat `-4` + Breakthrough regardless of other Blackjacks |
+| **Relative (`+/-`)** | **Sole Blackjack** | **`-3`** | Highest BJ tier if Two Blackjacks did not apply; only BJ at table |
+| **Relative (`+/-`)** | **Blackjack** | **`-2`** | Blackjack when another Participant also holds Blackjack |
+| **Relative (`+/-`)** | **Dealer No-BJ Win** | **`-2`** | `D` holds sole/tied highest without BJ and no standard Player busted |
+| **Relative (`+/-`)** | **Double Win (`2× Win`) / Win** | **`-2`** / **`-1`** | Per doubled (`-2`) or standard (`-1`) winning hand |
+| **Relative (`+/-`)** | **Push** | **`+0`** | Neutral base outcome (no change to Base Score) |
+| **Relative (`+/-`)** | **Double Bust (`2× Bust`) / Bust** | **`+2`** / **`+1`** | Per doubled (`+2`) or standard (`+1`) busted hand |
+| **Relative (`+/-`)** | **Lose to No-BJ Dealer** | **`+2`** | Non-busted Player fails to tie a `Dealer No-BJ Win` |
+| **Relative (`+/-`)** | **Double Loss (`2× Loss`) / Loss** | **`+2`** / **`+1`** | Per doubled (`+2`) or standard (`+1`) losing hand |
+| **Limits & Forfeits** | **Floor / Armed / HFS** | Clamp / `=0` + tier `FP` | Clamp to `-3` (or Temp Floor); hitting `HFS` resets to `0` & awards tier `FP` |
+
+- **Standings Ranking:** Lowest cumulative **`FP`** first, then lowest **Current Score** as the tiebreaker (no sum).
+
+---
+
+## 4. Level 3 — Presses, Overbooking & Table Curses
+
+Level 3 retains **all Level 2 rules** (Splits, Quad Splits, Forfeits, `-3` Floor & Breakthroughs, 2-card Junk Chain, Positional reads/exposure, Free-Play `D`, and `FP`-first ranking) except where explicitly overridden below.
+
+### 4.1 The Press (Voluntary Stakes)
+- **Turn Order (`Press → Junk Chain`):** Action proceeds **seat-by-seat** clockwise from left of `D` (with `D` acting last). On each seat's turn, they declare **Press** or **No Press** and then immediately resolve their **Junk Chain** before passing clockwise.
+- **Timing:** At the start of your turn, peek only at your **1st hole card**—before looking at your 2nd card or inspecting Junk Cards—to declare **Press** or **No Press**.
+- **Effect:** Declaring **Press** **doubles** all **Relative (`+/-`)** score modifiers for that round (e.g., a standard Loss `+1` becomes **`+2`**, a doubled loss `+2` becomes **`+4`**, a standard Win `-1` becomes **`-2`**).
+- **Restrictions:**
+  - You **cannot Press** if your current score is at or below the **Standard Floor (`-3`)**.
+  - **Absolute (`=`)** modifiers (Quad Splits, `Two Blackjacks =-4`), **Overbooking (`+1`)**, **Table Curses**, and neutral `Push (+0)` are **not** doubled by Press.
+  - If a Player **Folds**, their Press declaration is voided.
+- **The Dealer (`BTN` / `D`):** `D` declares **Press** last—after all Players finish their Press and Junk turns—immediately before `D`'s own Junk Chain turn.
+
+### 4.2 Overbooking (Universal Split)
+- **Mechanic:** During a Player's Hit/Stand turn, if they hold **unequal-value** initial cards, they may declare **Overbook** to split them into 2 separate hands. *(Equal-value cards—including different `10`-value cards like `K-10` or `Q-J`—use a standard free **Split** instead.)*
+- **Cost & Effect:** The Player immediately incurs a **`+1`** penalty, receives a 2nd card on each split card, and plays **two independent 2-card hands (`Hand A` and `Hand B`)**.
+- **Hand Limits:** Overbooking starts you with `2` hands. You cannot manually split these hands further. If your Overbook triggers a forced **Quad Split** (**3.3**), you must Quad Split.
+- **Blackjacks:** A 2-card `21` on an Overbook hand counts as a normal **Blackjack** (`-2` or `-3` Sole). **Two Blackjacks (`=-4`)** is strictly limited to standard pair splits and **cannot** be achieved via Overbooking.
+- **The Dealer:** `D` **cannot** Overbook.
+
+### 4.3 The Table Curse (Dynamic Round Modifier)
+- **Setup & Rule Marker:** Before dealing begins, flip the top card of the deck face up in the center of the table as the **Curse Card**, then **shuffle it back into the deck** before dealing. *(In single-deck physical play, leave the Curse Card face up as a reminder and use a spare proxy card so the active deck stays 52 cards.)*
+- **Curse Categories:** The **Suit** selects the Curse type, and the **Rank** dictates the target rank when applicable:
+
+| Suit | Effect Category | Example *(If Curse Card is a `7`)* |
+| :--- | :--- | :--- |
+| **`♠` Spades** | **Rank Penalty** | Any `7` held in a final hand costs **`+1`** score. |
+| **`♥` Hearts** | **Rank Bonus** | Any `7` held in a final hand grants **`-1`** score. |
+| **`♦` Diamonds** | **Suit Penalty** | Any `♦` held in a final hand costs **`+1`** score. |
+| **`♣` Clubs** | **Table Rule** | If you **Push** this round, it costs **`+1`** instead of **`+0`**. |
+
+- **Application & Floor Protection:** Curses apply to the final cards in a Participant's hand(s) at the end of the round after standard scoring, Press, and Overbooking. Curse bonuses cannot push a score below your active Floor (`-3` or Temporary Floor).
+- **Card Values Unchanged:** Curses never change card values for hitting, standing, busting, or Blackjacks (an Ace Curse still counts as `11`/`1`; it only adjusts end-of-round score).
+
+### 4.4 Level 3 Resolution Order & Additions
+*Level 3 uses the exact Level 2 scoring values in **3.5**—except **Overbook `2× BJ`** uses standard Blackjack (`-2` per BJ) instead of `Two Blackjacks (=-4)`—resolved top-to-bottom in the order listed below:*
+
+| Category | Modifier / Check | Effect |
+| :--- | :--- | :--- |
+| **Bypass** | **Fold (`0`)** | No score change; exits round; voids **Press**; triggers **Junk-Blind** next round |
+| **Absolute (`=`)** | **Quad Split** or **Two Blackjacks** *(non-Overbook only)* | Establishes Base Score (or carries previous score) |
+| **Relative (`+/-`)** | **Level 2 BJ / Win / Push / Bust / Loss outcomes** | Sums all Relative modifiers *(Overbook 2× BJ scores `-2` per BJ here)* |
+| **Press** | **Press Declared** | Doubles the **Relative (`+/-`)** sum only *(never doubles `=`, Overbook, or Curse)* |
+| **Overbooking** | **Overbook Declared** | Adds flat **`+1`** penalty for non-Dealer Players splitting unequal cards |
+| **Table Curse** | **`♠` / `♥` / `♦` / `♣`** | Applies `+1` per cursed rank (`♠`), `-1` per bonus rank (`♥`), `+1` per `♦`, or `+1` on Push (`♣`) |
+| **Negative Limit** | **Floor / Breakthrough Clamp** | Clamps to `-3` (or deeper Temporary Floor) unless a Breakthrough triggered |
+| **Forfeits** | **Armed / HFS / Tier `FP` Check** | Updates Armed status, resets `HFS` to `0`, and adds triggered tier's **`FP`** cumulatively |
+
+---
+
+## 5. Live Session End Formats
+
+Before starting a match, tables typically agree on one way to finish:
+- **Orbits:** Fixed number of full Dealer button rotations around the table (e.g., `3` orbits).
+- **Rounds:** Exact number of hands played (e.g., `3 × number of players`).
+- **Forfeit-out *(Levels 1–3)*:** Ends as soon as any Participant completes an agreed number of forfeits.
+- **FP-out *(Levels 1–3)*:** Ends as soon as any Participant reaches a set cumulative `FP` total.
+- **Last Standing *(Levels 1–3)*:** Tables pick an elimination rule (**Forfeit-out** after completing an agreed number of forfeits, or **FP-out** upon reaching a set cumulative `FP` total). Eliminated Participants sit out subsequent rounds, and play continues until remaining active seats drop to an agreed target (usually `1`, never exceeding starting table size). Survivors rank ahead of eliminated players (and later eliminations rank ahead of earlier ones).
+- **Open Table:** Play until the table agrees to stop and compare final standings.
+
+---
+
+## 6. Scoring Operators & Resolution Protocol
+
+Every outcome across all levels uses one of three operator types:
+
+| Operator | Type | Behavior | Example |
+| :--- | :--- | :--- | :--- |
+| **`0`** | **Bypass** | Exits the hand before action; score does not change | `Fold (0)` in Levels 1–3 |
+| **`=`** | **Absolute** | Sets Base Score directly, overwriting previous score | `Blackjack =-2`, `Two Blackjacks =-4`, `True Sweep =-5` |
+| **`+/-`** | **Relative** | Added to or subtracted from your current Base Score | `Win -1`, `Push +0`, `Loss +1`, `Bust +1` |
+
+Resolution follows a strict order each round:
+1. **Bypass:** `Fold (0)` skips all scoring and queues Junk-Blind next round.
+2. **Absolute (`=`):** Establishes your new Base Score. If no absolute outcome applies, your entering score carries forward as the Base Score.
+3. **Relative (`+/-`):** Sums hand outcomes (`Win -1`, `Loss +1`, `Bust +1`, doubled outcomes).
+4. **Press Multiplier:** Doubles the Relative sum only (never doubles Absolute, Overbooking, or Table Curses).
+5. **Overbooking / Curses:** Applies flat `+1` Overbooking fee and table rank/suit curse adjustments.
+6. **Floor Clamping:** Clamps negative scores to `-3` (or deeper active Temporary Floor).
+7. **Forfeits & HFS:** Checks Armed status, clears if `<= 0`, awards cumulative `FP`, or resets to `0` on `HFS`.
+
+---
+
+## 7. Quick Reference: Changes by Level
+
+| Level | Only What Changes from the Previous Level |
+| :--- | :--- |
+| **Level 0** *(Baseline)* | • Fresh 52-card deck shuffled every round<br />• Face-up 2-card deal to Players (`1 up + 1 down` to Dealer)<br />• Hit / Stand only (no Splits, Doubles, Folds, or Forfeits)<br />• **S17** Dealer (stands on Soft `17`)<br />• Head-to-head vs. Dealer (`BJ =-1`, `Win/Tie =0`, `Loss/Bust +1`)<br />• Ranked by lowest **Current Score** |
+| **Level 1** *(+Junk, Splits & Forfeits)* | • All initial hands dealt **face down**<br />• **1-card Junk Chain** + flip **1 Upcard** (`Swap` or `Pass`)<br />• **Fold (`0`)** at start of Junk turn + **Junk-Blind** carryover next round<br />• **Pair Splits** on equal-value cards (including different `10`s), once per hand, bust-only reveal<br />• **Table-wide competition:** sole/tied highest wins `=-1`, sole or **tied lowest** loses `+1`, middle pushes `=0`, BJ `=-2`<br />• **Forfeits & Tier `FP`:** Crossing `LFS` arms a forfeit; returning to `<= 0` performs the highest threshold crossed and adds that tier's `FP` (`1, 2, 3...`) cumulatively<br />• Ranked by lowest **`Score + FP`** (lower `FP` breaks ties) |
+| **Level 2** *(+2-Card Junk, Free-Play D, Doubles & Quads)* | • **2-card Junk Chain (`A` & `B`)** with **Switch Both** and **Touch-Move** rules<br />• **Positional 1 vs. 2-card Junk sight & matching Upcard exposure** (`BTN` at 2–4; `BTN, CO` at 5–6; `BTN, CO, HJ` at 7–8; all earlier seats secret)<br />• **Free-Play Dealer (`D`):** no S17, may Split once & Double Down, adds **`Dealer No-BJ Win (-2)` / `Lose to No-BJ Dealer (+2)`**<br />• **Double Down** (initial 2 cards or DAS; not on Quad Splits)<br />• **Mandatory Quad Splits** (`4-of-a-kind` or `2 pairs` vs. `D`: `True Sweep =-5`, `Apex =-7`, `God =-8`, `Freefall`, `=L-W`)<br />• Standard scoring shifts to **Relative (`+/-`)**: `Push +0`, `Win -1`, `Loss/Bust +1`, `Sole BJ -3`, `BJ -2`, `Two Blackjacks =-4`<br />• **`-3` Negative Floor Limit & Breakthroughs**, plus immediate **`HFS` reset to `0`**<br />• Ranked by lowest **`FP` first**, then lowest **Current Score** |
+| **Level 3** *(+Press, Overbooking & Table Curses)* | • **Table Curse:** top card flipped pre-deal and shuffled back in (`♠` Rank `+1`, `♥` Rank `-1`, `♦` Suit `+1`, `♣` Push `+1`)<br />• **The Press:** per-seat **`Press → Junk Chain`** turn off Card 1 (`D` last); doubles Relative (`+/-`) modifiers (blocked at `<= -3`, voided on Fold)<br />• **Overbooking:** non-Dealer Players with **unequal-value** cards may pay `+1` to split into two 2-card hands (no manual resplit unless forced Quad Split; ineligible for `Two Blackjacks =-4`) |
+
+---
+
+## 8. Torture 31
+
+### 8.1 Overview
+**Torture 31** is a standalone mode that swaps the target total from `21` to **`31`** and the initial hand size from `2` cards to **`3` cards**. All core Torture Blackjack mechanics (Junk Chain, Forfeits, Positions, Curses, Presses, Overbooking) carry over unless explicitly overridden below.
+
+### 8.2 Core Changes
+- **Target Total:** **`31`**.
+- **Bust:** Any hand exceeding `31`.
+- **The Deal:** Every Participant receives **3 cards** to start (`2` upcards and `1` hole card for Dealer in Level 0; `3` cards face down in Levels 1–3).
+- **Card Values:** Aces are `1` or `11`, face cards (`10/J/Q/K`) are `10`, all other cards are face value (standard).
+
+### 8.3 The New Blackjack (`A-10-10`)
+- **Blackjack (`A-10-10`):** An Ace combined with **any two `10`-value cards** (`10`, `J`, `Q`, or `K`—e.g., `A♠-K♥-10♣`, `A♦-Q♦-J♠`, `A♣-10♠-10♥`). *(In Levels 2–3, an `A-10-10` formed immediately after a Split or Overbook also counts as a Blackjack.)*
+- **Regular `31`s (`A-A-9` & `4+`-Card `31`s):**
+  - Any `31` that is **not** `A-10-10`—including **`A-A-9`** and any **`4+`-card `31`**—is treated as a regular **`31`** (not a Blackjack).
+  - **Ordering:** **`Blackjack (A-10-10) > any non-Blackjack 31 (A-A-9 or 4+-card 31)`**. Every non-Blackjack `31` ties other non-Blackjack `31`s and strictly **loses to Blackjack**.
+
+### 8.4 Dealer Rule (S27)
+- **Rule:** The Dealer must **Stand on Soft 27 or higher (`S27`)**, and must **Hit on 26 or lower**.
+- **Application:** Applies regardless of table size in Levels 0–1. *(In Level 2 and Level 3, the Dealer retains Free Play, but default bot behavior follows `S27`.)*
+
+### 8.5 Splits and Sextuple Splits
+- **Standard Split:** Triggers **only when all 3 starting cards have the same value** (e.g., `7-7-7` or `K-Q-10`; holding only 2 equal-value cards such as `7-7-2` is **not** eligible). Splits **all 3 starting cards into 3 separate hands** (kept face down in Levels 1–3) and deals **2 additional face-up cards per hand** (9 cards total), so each split hand starts with `3` cards. *(In Levels 2–3, a Dealer Split also requires all 3 cards to share the same value and splits into 3 hands.)*
+- **Sextuple Split *(replaces Quad Split)*:** Triggers when a Player holds **2 three-of-a-kinds** (e.g., `4-4-4` + `2-2-2`) or **3 pairs** (e.g., `7-7` + `5-5` + `2-2`) across `6` cards total (for example, by hitting a 3-card hand 3 times). Splits into **6 separate hands**.
+- **Deal:** The Dealer deals **2 cards face down** to each of the 6 split hands (so each hand starts with `3` cards).
+
+### 8.6 Double Down and Triple Down (Levels 2–3)
+- **Double Down (`D`):**
+  - **Eligibility:** Available on an initial 3-card hand, after a standard Split, or **after exactly 1 hit** (unavailable on Sextuple Splits).
+  - **Effect:** Deals **exactly 1 additional card** face up and multiplies that hand's Win (`-2`), Loss (`+2`), or Bust (`+2`) stakes by **2**. Push remains `+0`.
+- **Triple Down (`T`):**
+  - **Eligibility:** Available on an initial 3-card hand or immediately after a standard Split with **0 hits** (unavailable after hitting, and unavailable on Sextuple Splits).
+  - **Effect:** Deals **exactly 2 additional cards** face up and multiplies that hand's Win (`-3`), Loss (`+3`), or Bust (`+3`) stakes by **3**. Push remains `+0`.
+- **Interaction with Press (Level 3):** Multipliers stack on Relative score:
+  - Double Down + Press: **2× then 2× = 4×**.
+  - Triple Down + Press: **3× then 2× = 6×**.
+
+### 8.7 Scoring Adjustments
+- **Blackjack (`A-10-10`) & Breakthroughs:** Uses the standard Torture Blackjack payout for your Level (**`=-1`** in Level 0; **`=-2`** per Blackjack in Level 1; **`Sole BJ -3`**, **`BJ -2`**, or **`Two+ Blackjacks =-4`** Breakthrough on a non-Overbook split in Levels 2–3).
+- **Non-Blackjack `31` (`A-A-9` & `4+`-card `31`):** Competes as total `31` (scores a normal Win/Push/Loss unless beaten by an `A-10-10` Blackjack).
+- **Sextuple Split Absolute (`=`):** `True Sweep (6-0-0) =-5`, `Apex (6× 31) =-7`, `God (6× BJ) =-8`, `Freefall (0-0-6) =max(LFS, previous + 3)`, and `=(L - W)` scale across all `6` hands.
+- **Relative (`+/-`):** `Win -1`, `Push +0`, `Loss/Bust +1`. Double Down multiplies these by `2` (2×), and Triple Down multiplies these by `3` (3×). Press doubles the Relative sum (up to 4× with Double, 6× with Triple).
+
+### 8.8 Junk Chain
+- **Junk Cards:** Standard rules apply (`1` card in Level 1; `2` cards `A` & `B` in Levels 2–3).
+- **Swapping & Shortcuts:** Players may swap a Junk Card with **any of their 3 starting cards** (`1–3` in Level 1; in Levels 2–3, 1-card seats first press `1`/`2` to look at `A`/`B`, then `1–3` swaps `A` with Cards `1–3` and `4–6` swaps `B` with Cards `1–3`, while **Switch Both (`B`)** opens the pair picker—`1` = `1&2`, `2` = `1&3`, `3` = `2&3`, `Space`/`Esc`/`B` = cancel—and `Space` Passes or `F` Folds). Exposing seats choose Card `1`, `2`, or `3` as their Upcard (`1–3`). Play actions use `H` (Hit), `S` (Stand), `P` (Split/Overbook), `D` (Double, 0–1 hit), and `T` (Triple, 0 hits).
+
+### 8.9 Forfeits, Curses, and Levels
+- All Level 1–3 mechanics (Forfeits, cumulative tier `FP`, Press, Overbooking, Table Curses) apply normally.
+- **Overbooking (Level 3):** A non-Dealer Player who Overbooks on 3 starting cards that do **not** all share the same value (including hands with only 2 equal-value cards like `7-7-2` or `K-10-5`) splits **all 3 cards face down into three separate 3-card hands** (2 face-up cards dealt per hand) and pays **`+1`**. (Cannot manually resplit after Overbooking.)
+

@@ -71,6 +71,7 @@
             "group": "Gameplay",
             "pages": [
               "rulebook",
+              "strategy",
               "play-bots-mode"
             ]
           }

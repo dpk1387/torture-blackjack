@@ -1,8 +1,8 @@
 export const BOT_DIFFICULTIES = [
-  { id: 'easy', label: 'Easy', desc: 'Makes random Junk Card swaps and plays loose hit/stand thresholds.' },
-  { id: 'medium', label: 'Medium', desc: 'Evaluates the visible Junk Card and follows solid basic blackjack strategy.' },
-  { id: 'hard', label: 'Hard', desc: 'Optimizes Junk Card upgrades, pair splits, and dealer upcard adjustments.' },
-  { id: 'pro', label: 'Pro', desc: 'Tracks visible table totals and exploits bust/lowest-total thresholds.' },
+  { id: 'easy', label: 'Easy', desc: 'Makes random Junk Card swaps, risky doubles/splits, and plays loose hit/stand thresholds.' },
+  { id: 'medium', label: 'Medium', desc: 'Applies standard casino Blackjack intuition without Torture-specific scoring adjustments.' },
+  { id: 'hard', label: 'Hard', desc: 'Uses solved Torture splits, folds, Press math, and optimal single-card Junk upgrades.' },
+  { id: 'pro', label: 'Pro', desc: 'Full mathematical optimal: exact S17/S27 DP, 2-card Junk combos, Ace denial, HFS guards, and Free-Play Dealer table reads.' },
 ];
 
 export const BOT_THINK_MS = 700;

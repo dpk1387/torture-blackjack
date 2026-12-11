@@ -1,4 +1,4 @@
-export type ScorekeeperLevel = 0 | 1 | 2;
+export type ScorekeeperLevel = 0 | 1 | 2 | 3;
 
 export interface ScorekeeperConfig {
   level: ScorekeeperLevel;
@@ -35,7 +35,7 @@ export interface RoundEntry {
   l1LossCount: number;
   l1BustCount: number;
 
-  // Level 2
+  // Level 2 & 3
   l2Abs: 'none' | 'quad' | 'two_bjs';
   quadW: number;
   quadP: number;
@@ -53,6 +53,11 @@ export interface RoundEntry {
   loseNoBjDealer: boolean;
   doubleLossCount: number;
   lossCount: number;
+
+  // Level 3
+  pressed?: boolean;
+  overbooked?: boolean;
+  curseDelta?: number;
 }
 
 export interface PlayerRoundPreview {
@@ -116,6 +121,9 @@ export function createEmptyEntry(): RoundEntry {
     loseNoBjDealer: false,
     doubleLossCount: 0,
     lossCount: 0,
+    pressed: false,
+    overbooked: false,
+    curseDelta: 0,
   };
 }
 
@@ -253,7 +261,7 @@ export function previewPlayerRound(
     };
   }
 
-  // LEVEL 2
+  // LEVEL 2 & LEVEL 3
   if (entry.folded && !isDealer && player.score >= 0) {
     return {
       hasInput: true,
@@ -273,8 +281,9 @@ export function previewPlayerRound(
 
   let absScore: number | null = null;
   const parts: string[] = [];
+  const isOverbookedL3 = level === 3 && !isDealer && Boolean(entry.overbooked);
   const isQuad = entry.l2Abs === 'quad';
-  const isTwoBjs = entry.l2Abs === 'two_bjs' || (entry.bjTier as string) === 'two_bjs';
+  const isTwoBjs = !isOverbookedL3 && (entry.l2Abs === 'two_bjs' || (entry.bjTier as string) === 'two_bjs');
   const isTrueSweep = isQuad && entry.quadW === 4 && entry.quadP === 0 && entry.quadL === 0;
   const isFreefall = isQuad && entry.quadW === 0 && entry.quadP === 0 && entry.quadL === 4;
 
@@ -357,11 +366,30 @@ export function previewPlayerRound(
     }
   }
 
+  // Step 3: Press (doubles Relative +/- modifiers; blocked at/below Standard Floor)
+  const pressAllowed = level === 3 && Boolean(entry.pressed) && player.score > standardFloor;
+  if (pressAllowed) {
+    relScore *= 2;
+    parts.push('Press (×2 Rel)');
+  }
+
+  // Step 4: Overbooking (+1 penalty; non-Dealer Level 3)
+  const overbookPenalty = isOverbookedL3 ? 1 : 0;
+  if (overbookPenalty > 0) {
+    parts.push('Overbook (+1)');
+  }
+
+  // Step 5: Table Curse (+/-)
+  const curseDelta = level === 3 ? (Number(entry.curseDelta) || 0) : 0;
+  if (curseDelta !== 0) {
+    parts.push(`Curse (${formatSigned(curseDelta)})`);
+  }
+
   const hasInput = parts.length > 0;
   const breakthroughTriggered = isTwoBjs || isTrueSweep;
 
   const base = absScore !== null ? absScore : player.score;
-  const rawScore = base + relScore;
+  const rawScore = base + relScore + overbookPenalty + curseDelta;
   const clampedScore = !hasInput
     ? player.score
     : breakthroughTriggered
@@ -420,7 +448,7 @@ export function computeStandings(players: LivePlayer[], level: ScorekeeperLevel)
       finalScore: level === 1 ? p.score + p.fp : p.score,
     }))
     .sort((a, b) => {
-      if (level === 2) {
+      if (level >= 2) {
         if (a.fp !== b.fp) return a.fp - b.fp;
         if (a.score !== b.score) return a.score - b.score;
         return a.seat - b.seat;

@@ -1,4 +1,4 @@
-// Torture Blackjack game engine (Levels 0, 1, and 2) + Bot AI
+// Torture Blackjack game engine (Levels 0, 1, 2, and 3) + Bot AI
 
 export const TB_RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'];
 export const TB_SUITS = ['s', 'h', 'd', 'c'];
@@ -25,6 +25,15 @@ export function createShuffledDeck(excludeCards = []) {
   return deck;
 }
 
+export function isT31Variant(variantOrRound) {
+  if (!variantOrRound) return false;
+  const raw = typeof variantOrRound === 'string'
+    ? variantOrRound
+    : (variantOrRound.variant || (variantOrRound.setup && variantOrRound.setup.variant) || (variantOrRound.game && variantOrRound.game.variant) || '');
+  const v = String(raw).toLowerCase().replace(/[-_]/g, '');
+  return v === 'torture31' || v === 't31' || v === '31';
+}
+
 function activeRoundCards(round) {
   const cards = [];
   if (!round) return cards;
@@ -35,6 +44,9 @@ function activeRoundCards(round) {
   if (round.junkBurnedCard) cards.push(round.junkBurnedCard);
   if (Array.isArray(round.junkBurnedCards)) {
     round.junkBurnedCards.forEach((c) => c && cards.push(c));
+  }
+  if (Array.isArray(round.splitDiscards)) {
+    round.splitDiscards.forEach((c) => c && cards.push(c));
   }
   (round.participants || []).forEach((p) => {
     (p.hands || []).forEach((h) => {
@@ -60,7 +72,9 @@ export function cardPointValue(rank) {
   return Number(rank) || 0;
 }
 
-export function evaluateHand(cards = [], isSplitHand = false, level = 1) {
+export function evaluateHand(cards = [], isSplitHand = false, level = 1, variant = 'normal') {
+  const t31 = isT31Variant(variant);
+  const target = t31 ? 31 : 21;
   let total = 0;
   let aces = 0;
   for (const c of cards) {
@@ -72,56 +86,186 @@ export function evaluateHand(cards = [], isSplitHand = false, level = 1) {
       total += cardPointValue(c.rank);
     }
   }
-  while (total > 21 && aces > 0) {
+  while (total > target && aces > 0) {
     total -= 10;
     aces -= 1;
   }
-  const isSoft = aces > 0 && total <= 21;
-  const isBust = total > 21;
-  // In Level 2, a 2-card 21 after splitting also counts as a Blackjack for scoring
-  const allowSplitBj = level === 2;
+  const isSoft = aces > 0 && total <= target;
+  const isBust = total > target;
+  // In Level 2 & 3, a natural-length 21/31 after splitting also counts as Blackjack
+  const allowSplitBj = level >= 2;
+  if (t31) {
+    const aceCount = cards.filter((c) => c && c.rank === 'A').length;
+    const tenCount = cards.filter((c) => c && cardPointValue(c.rank) === 10).length;
+    const isAceTenTen = cards.length === 3 && total === 31 && aceCount === 1 && tenCount === 2;
+    const isBlackjack = (!isSplitHand || allowSplitBj) && isAceTenTen;
+    return {
+      total,
+      isSoft,
+      isBust,
+      isBlackjack,
+      isPerfect31: false,
+      isThreeCard31: false,
+      is21: total === 31,
+      isTargetTotal: total === 31,
+    };
+  }
   const isBlackjack = (!isSplitHand || allowSplitBj) && cards.length === 2 && total === 21;
-  return { total, isSoft, isBust, isBlackjack, is21: total === 21 };
+  return {
+    total,
+    isSoft,
+    isBust,
+    isBlackjack,
+    isPerfect31: false,
+    isThreeCard31: false,
+    is21: total === 21,
+    isTargetTotal: total === 21,
+  };
 }
 
-export function canSplitHand(participant, level) {
+function findSplitPairIndices(cards = []) {
+  if (!Array.isArray(cards) || cards.length < 2) return null;
+  if (cards.length === 2) {
+    return cardPointValue(cards[0]?.rank) === cardPointValue(cards[1]?.rank) ? [0, 1] : null;
+  }
+  if (cards.length === 3) {
+    // In Torture 31, a Standard Split is ONLY allowed when ALL 3 cards have the same value
+    const v0 = cardPointValue(cards[0]?.rank);
+    if (v0 > 0 && cards.every((c) => c && cardPointValue(c.rank) === v0)) {
+      return [0, 1, 2];
+    }
+    return null;
+  }
+  return null;
+}
+
+export function canSplitHand(participant, level, variant = 'normal') {
   if (level < 1 || !participant) return false;
-  if (participant.hasQuadSplit) return false;
-  // Dealer can only split in Level 2 (once, no resplits)
+  if (participant.hasQuadSplit || participant.overbooked) return false;
+  // Dealer can split in Level 2 & 3 (once, no resplits)
   if (participant.isDealer && level < 2) return false;
   if (!participant.hands || participant.hands.length !== 1) return false;
   const h = participant.hands[0];
   if (!h || h.status !== 'active' || h.isDoubled) return false;
   const cards = h.cards || [];
-  if (cards.length !== 2) return false;
-  return cardPointValue(cards[0].rank) === cardPointValue(cards[1].rank);
+  const expectedLen = isT31Variant(variant) ? 3 : 2;
+  if (cards.length !== expectedLen) return false;
+  return Boolean(findSplitPairIndices(cards));
 }
 
-export function canDoubleDown(participant, level) {
+export function canOverbookHand(participant, level, variant = 'normal') {
+  if (level !== 3 || !participant || participant.isDealer) return false;
+  if (participant.overbooked || participant.hasQuadSplit) return false;
+  if (!participant.hands || participant.hands.length !== 1) return false;
+  const h = participant.hands[0];
+  if (!h || h.status !== 'active' || h.isDoubled || h.isSplit) return false;
+  const cards = h.cards || [];
+  const expectedLen = isT31Variant(variant) ? 3 : 2;
+  if (cards.length !== expectedLen) return false;
+  // Paired cards use free standard Split; non-pairs use Overbook (+1)
+  return !findSplitPairIndices(cards);
+}
+
+export function canDoubleDown(participant, level, variant = 'normal') {
   if (level < 2 || !participant || participant.hasQuadSplit) return false;
   const h = participant.hands?.[participant.activeHandIndex];
-  if (!h || h.status !== 'active' || h.isQuadSplit || h.isDoubled) return false;
-  return (h.cards || []).length === 2;
+  if (!h || h.status !== 'active' || h.isQuadSplit || h.isDoubled || h.isTripled) return false;
+  const cards = h.cards || [];
+  if (isT31Variant(variant)) {
+    // Torture 31: allow Double Down after exactly 0 or 1 hit (3 cards initial, or 4 cards after 1 hit)
+    return cards.length === 3 || cards.length === 4;
+  }
+  return cards.length === 2;
 }
 
-export function qualifiesForQuadSplit(participant, level) {
-  if (level < 2 || !participant || participant.isDealer || participant.hasQuadSplit) return false;
-  const allCards = (participant.hands || []).flatMap((h) => h.cards || []);
-  if (allCards.length !== 4) return false;
+export function canTripleDown(participant, level, variant = 'normal') {
+  if (!isT31Variant(variant) || level < 2 || !participant || participant.hasQuadSplit) return false;
+  const h = participant.hands?.[participant.activeHandIndex];
+  if (!h || h.status !== 'active' || h.isQuadSplit || h.isDoubled || h.isTripled) return false;
+  const cards = h.cards || [];
+  // Triple Down: 0 hits only (initial 3 cards; no tripling down after hitting)
+  return cards.length === 3;
+}
+
+export function describeCurse(curseCard) {
+  if (!curseCard) return null;
+  const rankText = curseCard.rank === 'T' ? '10' : curseCard.rank;
+  if (curseCard.suit === 's') {
+    return {
+      suit: 's',
+      rank: curseCard.rank,
+      category: 'Rank Penalty',
+      shortLabel: `${rankText}♠ (+1)`,
+      summary: `Rank Penalty: Any ${rankText} held in a final hand costs +1 score.`,
+    };
+  }
+  if (curseCard.suit === 'h') {
+    return {
+      suit: 'h',
+      rank: curseCard.rank,
+      category: 'Rank Bonus',
+      shortLabel: `${rankText}♥ (-1)`,
+      summary: `Rank Bonus: Any ${rankText} held in a final hand grants -1 score.`,
+    };
+  }
+  if (curseCard.suit === 'd') {
+    return {
+      suit: 'd',
+      rank: curseCard.rank,
+      category: 'Suit Penalty',
+      shortLabel: 'Any ♦ (+1)',
+      summary: 'Suit Penalty: Any ♦ held in a final hand costs +1 score.',
+    };
+  }
+  return {
+    suit: 'c',
+    rank: curseCard.rank,
+    category: 'Table Rule',
+    shortLabel: 'Push (+1)',
+    summary: 'Table Rule: Pushing this round costs +1 instead of +0.',
+  };
+}
+
+export function qualifiesForQuadSplit(participantOrCards, level = 2, variant = 'normal') {
+  let effectiveLevel = typeof level === 'number' ? level : 2;
+  let effectiveVariant = typeof level === 'string' ? level : variant;
+  const isCardsArray = Array.isArray(participantOrCards);
+  if (!participantOrCards) return false;
+  if (!isCardsArray) {
+    if (effectiveLevel < 2 || participantOrCards.isDealer || participantOrCards.hasQuadSplit) return false;
+  }
+  const allCards = isCardsArray
+    ? participantOrCards
+    : (participantOrCards.hands || []).flatMap((h) => h.cards || []);
   const counts = new Map();
   for (const c of allCards) {
+    if (!c?.rank) continue;
     counts.set(c.rank, (counts.get(c.rank) || 0) + 1);
   }
   const freq = [...counts.values()].sort((a, b) => b - a);
+  if (isT31Variant(effectiveVariant)) {
+    // Sextuple Split: 2 three-of-a-kinds or 3 pairs (6 cards total)
+    if (allCards.length !== 6) return false;
+    return (freq.length === 2 && freq[0] === 3 && freq[1] === 3) || freq.every((f) => f % 2 === 0);
+  }
+  if (allCards.length !== 4) return false;
   return (freq.length === 1 && freq[0] === 4) || (freq.length === 2 && freq[0] === 2 && freq[1] === 2);
 }
 
-export function dealerMustHit(cards, level = 1) {
-  if (level >= 2) return false; // Level 2 Dealer has free play (no S17/H17)
-  const ev = evaluateHand(cards, false, level);
+export function dealerMustHit(cardsOrEv, level = 1, variant = 'normal') {
+  let effectiveLevel = typeof level === 'number' ? level : 1;
+  let effectiveVariant = typeof level === 'string' ? level : variant;
+  if (effectiveLevel >= 2) return false; // Level 2+ Dealer has free play
+  const isT31 = isT31Variant(effectiveVariant);
+  let ev;
+  if (cardsOrEv && typeof cardsOrEv === 'object' && typeof cardsOrEv.total === 'number') {
+    ev = cardsOrEv;
+  } else {
+    ev = evaluateHand(cardsOrEv || [], false, effectiveLevel, effectiveVariant);
+  }
   if (ev.isBust) return false;
-  // H17: hit on < 17 or soft 17
-  return ev.total < 17 || (ev.total === 17 && ev.isSoft);
+  // S27 in Torture 31 (hit <= 26, stand Soft 27+); S17 in Normal (hit <= 16, stand Soft 17+)
+  return ev.total < (isT31 ? 27 : 17);
 }
 
 export function orderedSeatsFromDealerLeft(seats, dealerSeat) {
@@ -135,14 +279,21 @@ export function orderedSeatsFromDealerLeft(seats, dealerSeat) {
 }
 
 export function pickRandomDealerSeat(seats) {
-  if (!seats || !seats.length) return 0;
-  return seats[Math.floor(Math.random() * seats.length)].seat;
+  const active = (seats || []).filter((s) => !s.eliminated);
+  const pool = active.length ? active : (seats || []);
+  if (!pool.length) return 0;
+  return pool[Math.floor(Math.random() * pool.length)].seat;
 }
 
 export function nextDealerSeat(seats, currentDealerSeat) {
   if (!seats || !seats.length) return 0;
   const idx = seats.findIndex((s) => s.seat === currentDealerSeat);
-  return seats[(idx + 1) % seats.length].seat;
+  const start = idx >= 0 ? idx : 0;
+  for (let step = 1; step <= seats.length; step++) {
+    const cand = seats[(start + step) % seats.length];
+    if (!cand.eliminated) return cand.seat;
+  }
+  return seats[(start + 1) % seats.length].seat;
 }
 
 export function getPositionRole(round, seat) {
@@ -183,22 +334,34 @@ export function seatMustShowUpcard(round, participant) {
 }
 
 export function seatGetsTwoJunkCards(round, participant) {
-  if (!round || round.level !== 2 || !participant) return false;
+  if (!round || round.level < 2 || !participant) return false;
   return seatMustShowUpcard(round, participant);
 }
 
 /**
- * Start a new round of Torture Blackjack.
- * Level 0 uses a persistent 52-card deck that reshuffles only when empty.
- * Levels 1 and 2 reshuffle a fresh 52-card deck at the start of every round.
+ * Start a new round of Torture Blackjack or Torture 31.
+ * Levels 0, 1, 2, and 3 all reshuffle a fresh 52-card deck at the start of every round.
  */
-export function startRound({ seats, dealerSeat, roundNumber, level, deck: existingDeck }) {
-  const deck = level >= 1
-    ? createShuffledDeck()
-    : (Array.isArray(existingDeck) && existingDeck.length > 0 ? [...existingDeck] : createShuffledDeck());
-  const order = orderedSeatsFromDealerLeft(seats, dealerSeat);
+export function startRound({ seats, dealerSeat, roundNumber, level, variant = 'normal' }) {
+  const safeVariant = variant === 'torture31' ? 'torture31' : 'normal';
+  const t31 = safeVariant === 'torture31';
+  let deck = createShuffledDeck();
+  const activeSeats = (seats || []).filter((s) => !s.eliminated);
+  const poolSeats = activeSeats.length ? activeSeats : (seats || []);
+  const effectiveDealerSeat = poolSeats.some((s) => s.seat === dealerSeat)
+    ? dealerSeat
+    : (poolSeats[0]?.seat ?? dealerSeat);
+  const order = orderedSeatsFromDealerLeft(poolSeats, effectiveDealerSeat);
   const inPlay = [];
   let didReshuffle = false;
+
+  // In Level 3, flip top card as the Rule Marker Curse Card, then shuffle it back into the 52-card deck before dealing
+  let curseCard = null;
+  if (level === 3) {
+    const marker = deck[deck.length - 1];
+    curseCard = marker ? { ...marker, faceUp: true } : null;
+    deck = createShuffledDeck();
+  }
 
   const takeCard = () => {
     const res = drawFromSingleDeck(deck, inPlay);
@@ -209,20 +372,20 @@ export function startRound({ seats, dealerSeat, roundNumber, level, deck: existi
 
   const nSeats = order.length;
   const participants = order.map((s, idx) => {
-    const isDealer = s.seat === dealerSeat;
+    const isDealer = s.seat === effectiveDealerSeat;
     const dist = nSeats - idx;
     const role = dist === 1 ? 'BTN' : dist === 2 ? 'CO' : dist === 3 ? 'HJ' : dist === 4 ? 'LJ' : dist === 5 ? 'UTG' : `-${dist - 5}`;
     const c1 = takeCard();
     const c2 = takeCard();
+    const c3 = t31 ? takeCard() : null;
+    const rawCards = t31 ? [c1, c2, c3] : [c1, c2];
     const cards = level === 0
-      ? [
-          { ...c1, faceUp: true },
-          { ...c2, faceUp: !isDealer },
-        ]
-      : [
-          { ...c1, faceUp: false },
-          { ...c2, faceUp: false },
-        ];
+      ? rawCards.map((c, cIdx) => ({
+          ...c,
+          faceUp: isDealer ? (cIdx < (t31 ? 2 : 1)) : true,
+        }))
+      : rawCards.map((c) => ({ ...c, faceUp: false }));
+
     return {
       seat: s.seat,
       id: s.playerId ?? s.seat,
@@ -231,93 +394,72 @@ export function startRound({ seats, dealerSeat, roundNumber, level, deck: existi
       isDealer,
       positionRole: role,
       hasQuadSplit: false,
+      overbooked: false,
+      pressDone: level < 3,
+      pressed: false,
       folded: false,
       junkDone: false,
       upcardChosen: false,
       isJunkBlind: level >= 1 && !isDealer && Boolean(s.junkBlind),
-      hands: [{ cards, isSplit: false, isDoubled: false, isQuadSplit: false, status: 'active' }],
+      hands: [{ cards, isSplit: false, isDoubled: false, isQuadSplit: false, isOverbook: false, status: 'active' }],
       activeHandIndex: 0,
       roundOutcome: null,
       scoreBefore: s.score || 0,
       scoreAfter: s.score || 0,
-      activeFloorBefore: level === 2 ? (s.activeFloor ?? STANDARD_FLOOR_L2) : 0,
-      activeFloorAfter: level === 2 ? (s.activeFloor ?? STANDARD_FLOOR_L2) : 0,
+      activeFloorBefore: level >= 2 ? (s.activeFloor ?? STANDARD_FLOOR_L2) : 0,
+      activeFloorAfter: level >= 2 ? (s.activeFloor ?? STANDARD_FLOOR_L2) : 0,
       scoreDeltaText: '',
       triggeredForfeit: null,
     };
   });
 
   const reshuffleNote = didReshuffle ? ' (Deck reshuffled)' : '';
+  const slotFlags = t31 ? [false, false, false] : [false, false];
 
   if (level === 0) {
-    participants.forEach((p) => {
-      if (!p.isDealer) {
-        const ev = evaluateHand(p.hands[0].cards, false, 0);
-        if (ev.isBlackjack) {
-          p.hands[0].status = 'blackjack';
-          p.hands[0].cards = p.hands[0].cards.map((c) => ({ ...c, faceUp: true }));
-        }
-      }
-    });
-    const firstActiveIdx = participants.findIndex((p) => !p.isDealer && p.hands[0].status === 'active');
-    if (firstActiveIdx === -1) {
-      const dealerIdx = participants.findIndex((p) => p.isDealer);
-      if (dealerIdx >= 0) {
-        participants[dealerIdx].hands[0].cards = participants[dealerIdx].hands[0].cards.map((c) => ({ ...c, faceUp: true }));
-      }
-      return {
-        roundNumber,
-        level,
-        dealerSeat,
-        deck,
-        participants,
-        phase: 'dealer_turn',
-        turnIndex: dealerIdx,
-        junkCard: null,
-        junkCards: [],
-        junkSwappedSlots: [false, false],
-        junkTurnIndex: -1,
-        dealerUpcardChosen: true,
-        dealerUpcardIndex: 0,
-        lastEvent: `All players dealt Blackjack! Dealer reveals hole card.${reshuffleNote}`,
-      };
-    }
+    const firstActiveIdx = participants.findIndex((p) => !p.isDealer);
     return {
       roundNumber,
       level,
+      variant: safeVariant,
       dealerSeat,
       deck,
+      splitDiscards: [],
       participants,
       phase: 'player_turns',
-      turnIndex: firstActiveIdx,
+      turnIndex: firstActiveIdx >= 0 ? firstActiveIdx : 0,
       junkCard: null,
       junkCards: [],
-      junkSwappedSlots: [false, false],
+      junkSwappedSlots: slotFlags,
       junkTurnIndex: -1,
       dealerUpcardChosen: true,
       dealerUpcardIndex: 0,
-      lastEvent: `Round ${roundNumber} — Level 0 dealt face up.${reshuffleNote}`,
+      lastEvent: `Round ${roundNumber} — Level 0${t31 ? ' (Torture 31)' : ''} dealt face up.${reshuffleNote}`,
     };
   }
 
-  if (level === 2) {
+  if (level >= 2) {
     const j0 = takeCard();
     const j1 = takeCard();
     const junkCards = [j0, j1].filter(Boolean).map((c) => ({ ...c, faceUp: true }));
     const firstActiveIdx = participants.findIndex((p) => !p.isDealer);
     const initialTurnIdx = firstActiveIdx >= 0 ? firstActiveIdx : 0;
-    const l2Round = {
+    const roundObj = {
       roundNumber,
       level,
+      variant: safeVariant,
       dealerSeat,
       deck,
+      splitDiscards: [],
+      curseCard,
       participants,
       phase: 'junk_chain',
+      preTurnIndex: -1,
       turnIndex: 0,
       junkTurnIndex: initialTurnIdx,
       junkCard: junkCards[0] || null,
       junkCards,
-      junkSwappedSlots: [false, false],
+      junkSwappedSlots: slotFlags,
       inspectedJunkIndex: null,
       inspectedJunkIndices: [],
       junkBurnedCard: null,
@@ -325,14 +467,18 @@ export function startRound({ seats, dealerSeat, roundNumber, level, deck: existi
       dealerUpcardChosen: false,
       dealerUpcardIndex: null,
       dealerJunkDone: false,
-      lastEvent: `Round ${roundNumber} — Junk Chain begins with ${participants[initialTurnIdx].name}.`,
+      lastEvent: level === 3
+        ? `Round ${roundNumber} — Table Curse: ${describeCurse(curseCard)?.shortLabel || 'Active'}. ${participants[initialTurnIdx].name} decides Press then Junk Chain.`
+        : `Round ${roundNumber} — Junk Chain begins with ${participants[initialTurnIdx].name}.`,
     };
-    const firstActor = l2Round.participants[initialTurnIdx];
-    if (firstActor && !firstActor.isJunkBlind && seatGetsTwoJunkCards(l2Round, firstActor)) {
-      l2Round.inspectedJunkIndices = l2Round.junkCards.map((_, i) => i);
-      l2Round.inspectedJunkIndex = 0;
+    if (level === 2) {
+      const firstActor = roundObj.participants[initialTurnIdx];
+      if (firstActor && !firstActor.isJunkBlind && seatGetsTwoJunkCards(roundObj, firstActor)) {
+        roundObj.inspectedJunkIndices = roundObj.junkCards.map((_, i) => i);
+        roundObj.inspectedJunkIndex = 0;
+      }
     }
-    return l2Round;
+    return roundObj;
   }
 
   // Level 1: 1 Junk Card prepared; starts with first active player in junk_chain
@@ -342,15 +488,17 @@ export function startRound({ seats, dealerSeat, roundNumber, level, deck: existi
   return {
     roundNumber,
     level,
+    variant: safeVariant,
     dealerSeat,
     deck,
+    splitDiscards: [],
     participants,
     phase: 'junk_chain',
     turnIndex: 0,
     junkTurnIndex: firstActiveIdx >= 0 ? firstActiveIdx : 0,
     junkCard,
     junkCards: junkCard ? [junkCard] : [],
-    junkSwappedSlots: [false, false],
+    junkSwappedSlots: slotFlags,
     inspectedJunkIndex: null,
     inspectedJunkIndices: [],
     junkBurnedCard: null,
@@ -365,7 +513,10 @@ export function startRound({ seats, dealerSeat, roundNumber, level, deck: existi
 function cloneRound(round) {
   return {
     ...round,
+    variant: round.variant === 'torture31' ? 'torture31' : 'normal',
     deck: [...round.deck],
+    splitDiscards: Array.isArray(round.splitDiscards) ? round.splitDiscards.map((c) => ({ ...c })) : [],
+    curseCard: round.curseCard ? { ...round.curseCard } : null,
     junkCard: round.junkCard ? { ...round.junkCard } : null,
     junkCards: Array.isArray(round.junkCards) ? round.junkCards.map((c) => ({ ...c })) : [],
     junkSwappedSlots: [...(round.junkSwappedSlots || [false, false])],
@@ -382,8 +533,50 @@ function cloneRound(round) {
   };
 }
 
+export function canPressParticipant(round, participant) {
+  if (!round || !participant || round.level !== 3 || round.phase !== 'junk_chain') {
+    return { ok: false, reason: 'Press is declared at the start of your turn before your Junk Chain.' };
+  }
+  if (round.participants[round.junkTurnIndex]?.seat !== participant.seat) {
+    return { ok: false, reason: 'Wait for your turn to declare Press.' };
+  }
+  if (participant.pressDone || participant.folded) {
+    return { ok: false, reason: 'Press already decided for this round.' };
+  }
+  if ((participant.scoreBefore ?? 0) <= STANDARD_FLOOR_L2) {
+    return { ok: false, reason: `Cannot Press at or below the Standard Floor (${STANDARD_FLOOR_L2}).` };
+  }
+  return { ok: true };
+}
+
+export function applyPressDecision(round, wantsPress) {
+  if (!round || round.level !== 3 || round.phase !== 'junk_chain') return round;
+  const r = cloneRound(round);
+  const p = r.participants[r.junkTurnIndex];
+  if (!p || p.pressDone) return round;
+
+  const canPress = canPressParticipant(r, p);
+  const pressed = Boolean(wantsPress && canPress.ok);
+  p.pressed = pressed;
+  p.pressDone = true;
+
+  const pEval = evaluateHand(p.hands?.[0]?.cards || [], false, r.level, r.variant);
+  if (!pEval.isBlackjack && !p.isJunkBlind && seatGetsTwoJunkCards(r, p) && (r.junkCards || []).length > 0) {
+    r.inspectedJunkIndices = (r.junkCards || []).map((_, i) => i);
+    r.inspectedJunkIndex = 0;
+  } else {
+    r.inspectedJunkIndices = [];
+    r.inspectedJunkIndex = null;
+  }
+
+  r.lastEvent = pressed
+    ? `${p.name} declared PRESS (2× Rel)! Junk Chain turn.`
+    : `${p.name} declined Press. Junk Chain turn.`;
+  return r;
+}
+
 export function canFoldParticipant(round, participant) {
-  if (!round || !participant || (round.level !== 1 && round.level !== 2) || round.phase !== 'junk_chain') {
+  if (!round || !participant || round.level < 1 || round.phase !== 'junk_chain') {
     return { ok: false, reason: 'Folding is only available during your Junk Chain turn.' };
   }
   if (participant.isDealer) {
@@ -392,7 +585,10 @@ export function canFoldParticipant(round, participant) {
   if (round.participants[round.junkTurnIndex]?.seat !== participant.seat) {
     return { ok: false, reason: 'Wait for your Junk Chain turn.' };
   }
-  if (round.level === 2 && participant.junkDone) {
+  if (round.level === 3 && !participant.pressDone) {
+    return { ok: false, reason: 'Declare Press or No Press first.' };
+  }
+  if (round.level >= 2 && participant.junkDone) {
     return { ok: false, reason: 'Choose your Upcard to finish your turn.' };
   }
   if (participant.folded) {
@@ -432,21 +628,21 @@ function advanceJunkTurn(r) {
 }
 
 function finalizeLevel1Upcard(r, p, forcedSlot = null) {
+  const cards = p.hands?.[0]?.cards || [];
+  const maxIdx = Math.max(0, cards.length - 1);
   if (p.isDealer) {
-    if (r.dealerUpcardIndex === 0 || r.dealerUpcardIndex === 1) {
-      p.hands[0].cards[0].faceUp = r.dealerUpcardIndex === 0;
-      p.hands[0].cards[1].faceUp = r.dealerUpcardIndex === 1;
+    if (r.dealerUpcardIndex !== null && r.dealerUpcardIndex >= 0 && r.dealerUpcardIndex <= maxIdx) {
+      cards.forEach((c, idx) => { c.faceUp = idx === r.dealerUpcardIndex; });
     }
     return;
   }
-  const upSlot = forcedSlot === 0 || forcedSlot === 1 ? forcedSlot : 0;
-  p.hands[0].cards[0].faceUp = upSlot === 0;
-  p.hands[0].cards[1].faceUp = upSlot === 1;
+  const upSlot = (forcedSlot !== null && forcedSlot >= 0 && forcedSlot <= maxIdx) ? forcedSlot : 0;
+  cards.forEach((c, idx) => { c.faceUp = idx === upSlot; });
 }
 
 export function actorNeedsUpcardChoice(round, participant) {
   if (!round || !participant || round.phase !== 'junk_chain' || participant.folded) return false;
-  if (round.level === 2) {
+  if (round.level >= 2) {
     return seatMustShowUpcard(round, participant) && Boolean(participant.junkDone) && !participant.upcardChosen;
   }
   return Boolean(participant.isDealer && !round.dealerUpcardChosen);
@@ -463,7 +659,7 @@ function completeJunkTurnL2(r, p, msgBase) {
   }
   r.inspectedJunkIndex = null;
   r.inspectedJunkIndices = [];
-  r.junkSwappedSlots = [false, false];
+  r.junkSwappedSlots = isT31Variant(r) ? [false, false, false] : [false, false];
 
   if (seatMustShowUpcard(r, p)) {
     p.hands[0].cards.forEach((c) => { c.faceUp = false; });
@@ -486,10 +682,11 @@ export function applyFoldDecision(round) {
   const check = canFoldParticipant(r, p);
   if (!check.ok) return round;
   p.folded = true;
+  p.pressed = false; // Press is voided upon folding (6.2.3)
   p.hands[0].status = 'folded';
   // Fold Info Denial: never reveal peeked card or upcard
   p.hands[0].cards = p.hands[0].cards.map((c) => ({ ...c, faceUp: false }));
-  r.lastEvent = `${p.name} folded (0 change, Junk Card${r.level === 2 ? 's' : ''} passed unchanged).`;
+  r.lastEvent = `${p.name} folded (0 change, Junk Card${r.level >= 2 ? 's' : ''} passed unchanged).`;
   return advanceJunkTurn(r);
 }
 
@@ -498,25 +695,22 @@ export function chooseActorUpcard(round, slotIndex) {
   const r = cloneRound(round);
   const p = r.participants[r.junkTurnIndex];
   if (!p || p.folded) return round;
+  const cards = p.hands?.[0]?.cards || [];
+  const maxSlot = Math.max(0, cards.length - 1);
+  const upIdx = Math.min(maxSlot, Math.max(0, Number(slotIndex) || 0));
 
   if (r.level < 2) {
     if (!p.isDealer || r.dealerUpcardChosen) return round;
-    const upIdx = slotIndex === 1 ? 1 : 0;
-    const holeIdx = upIdx === 0 ? 1 : 0;
-    p.hands[0].cards[upIdx].faceUp = true;
-    p.hands[0].cards[holeIdx].faceUp = false;
+    cards.forEach((c, idx) => { c.faceUp = idx === upIdx; });
     p.upcardChosen = true;
     r.dealerUpcardChosen = true;
     r.dealerUpcardIndex = upIdx;
-    r.lastEvent = `${p.name} (Dealer) revealed their Upcard.`;
+    r.lastEvent = `${p.name} (Dealer) revealed Card ${upIdx + 1} as their Upcard.`;
     return r;
   }
 
   if (!seatMustShowUpcard(r, p) || !p.junkDone || p.upcardChosen) return round;
-  const upIdx = slotIndex === 1 ? 1 : 0;
-  const holeIdx = upIdx === 0 ? 1 : 0;
-  p.hands[0].cards[upIdx].faceUp = true;
-  p.hands[0].cards[holeIdx].faceUp = false;
+  cards.forEach((c, idx) => { c.faceUp = idx === upIdx; });
   p.upcardChosen = true;
   if (p.isDealer) {
     r.dealerUpcardChosen = true;
@@ -530,10 +724,10 @@ export function chooseActorUpcard(round, slotIndex) {
 export const chooseDealerUpcard = chooseActorUpcard;
 
 export function inspectJunkCard(round, junkIndex) {
-  if (round.phase !== 'junk_chain' || round.level !== 2) return round;
+  if (round.phase !== 'junk_chain' || round.level < 2) return round;
   const r = cloneRound(round);
   const p = r.participants[r.junkTurnIndex];
-  if (!p || p.isJunkBlind || p.junkDone) return round;
+  if (!p || (r.level === 3 && !p.pressDone) || p.isJunkBlind || p.junkDone) return round;
   const jIdx = junkIndex === 1 ? 1 : 0;
   if (!r.junkCards?.[jIdx]) return round;
 
@@ -578,19 +772,21 @@ function finishJunkChain(r) {
 }
 
 /**
- * Swap a hand card (slotIndex 0|1) with a junk card (junkIndex 0|1).
+ * Swap a hand card (slotIndex 0|1|2) with a junk card (junkIndex 0|1).
  */
 export function applyJunkSwap(round, slotIndex, junkIndex = null) {
   if (round.phase !== 'junk_chain') return round;
   const r = cloneRound(round);
   const p = r.participants[r.junkTurnIndex];
   if (!p) return round;
-
+  if (r.level === 3 && !p.pressDone) return round;
   if (r.level < 2 && p.isDealer && !r.dealerUpcardChosen) return round;
-  if (r.level === 2 && p.junkDone) return round;
+  if (r.level >= 2 && p.junkDone) return round;
 
-  const idx = slotIndex === 1 ? 1 : 0;
-  const jIdx = r.level === 2
+  const cards = p.hands?.[0]?.cards || [];
+  const maxSlot = Math.max(0, cards.length - 1);
+  const idx = Math.min(maxSlot, Math.max(0, Number(slotIndex) || 0));
+  const jIdx = r.level >= 2
     ? (r.junkCards.length === 1
         ? 0
         : (junkIndex !== null && junkIndex !== undefined
@@ -599,13 +795,13 @@ export function applyJunkSwap(round, slotIndex, junkIndex = null) {
                 ? r.inspectedJunkIndex
                 : 0)))
     : 0;
-  const activeJunk = r.level === 2 ? r.junkCards[jIdx] : r.junkCard;
+  const activeJunk = r.level >= 2 ? r.junkCards[jIdx] : r.junkCard;
   if (!activeJunk) return round;
 
-  const removed = { ...p.hands[0].cards[idx], faceUp: true };
-  p.hands[0].cards[idx] = { ...activeJunk };
+  const removed = { ...cards[idx], faceUp: true };
+  cards[idx] = { ...activeJunk };
 
-  if (r.level === 2) {
+  if (r.level >= 2) {
     const inspectedList = Array.isArray(r.inspectedJunkIndices) ? r.inspectedJunkIndices : [];
     const wasInspected = inspectedList.length > 0;
     const isTouchMoveBlind = wasInspected && !inspectedList.includes(jIdx);
@@ -635,25 +831,41 @@ export function applyJunkSwap(round, slotIndex, junkIndex = null) {
   return advanceJunkTurn(r);
 }
 
-export function applyJunkSwapBoth(round) {
-  if (round.phase !== 'junk_chain' || round.level !== 2) return round;
+export function applyJunkSwapBoth(round, swapSlots = null) {
+  if (round.phase !== 'junk_chain' || round.level < 2) return round;
   const r = cloneRound(round);
   const p = r.participants[r.junkTurnIndex];
-  if (!p || p.junkDone) return round;
+  if (!p || (r.level === 3 && !p.pressDone) || p.junkDone) return round;
   if (!r.junkCards || r.junkCards.length < 2) return round;
+  const cards = p.hands?.[0]?.cards || [];
+  if (cards.length < 2) return round;
 
-  const oldHand0 = { ...p.hands[0].cards[0], faceUp: true };
-  const oldHand1 = { ...p.hands[0].cards[1], faceUp: true };
-  p.hands[0].cards[0] = { ...r.junkCards[0] };
-  p.hands[0].cards[1] = { ...r.junkCards[1] };
+  let s0 = 0;
+  let s1 = 1;
+  if (
+    Array.isArray(swapSlots) &&
+    swapSlots.length >= 2 &&
+    swapSlots[0] !== swapSlots[1] &&
+    cards[swapSlots[0]] &&
+    cards[swapSlots[1]]
+  ) {
+    s0 = swapSlots[0];
+    s1 = swapSlots[1];
+  }
+
+  const oldHand0 = { ...cards[s0], faceUp: true };
+  const oldHand1 = { ...cards[s1], faceUp: true };
+  cards[s0] = { ...r.junkCards[0] };
+  cards[s1] = { ...r.junkCards[1] };
 
   r.junkCards[0] = oldHand0;
   r.junkCards[1] = oldHand1;
   r.junkCard = r.junkCards[0] || null;
 
+  const pairLabel = cards.length === 3 ? `Cards ${s0 + 1} & ${s1 + 1}` : 'both cards';
   const msgBase = p.isJunkBlind
-    ? `${p.name} (Junk-Blind) swapped both cards blindly with Junk A & B`
-    : `${p.name} swapped both cards with Junk Cards A & B`;
+    ? `${p.name} (Junk-Blind) swapped ${pairLabel} blindly with Junk A & B`
+    : `${p.name} swapped ${pairLabel} with Junk Cards A & B`;
   return completeJunkTurnL2(r, p, msgBase);
 }
 
@@ -661,18 +873,22 @@ export function applyJunkPass(round) {
   if (round.phase !== 'junk_chain') return round;
   const r = cloneRound(round);
   const p = r.participants[r.junkTurnIndex];
-  if (!p) return round;
+  if (!p) return finishJunkChain(r);
+  if (p.folded) return advanceJunkTurn(r);
+  if (r.level === 3 && !p.pressDone) return round;
   if (r.level < 2 && p.isDealer && !r.dealerUpcardChosen) return round;
-  if (r.level === 2 && p.junkDone) return round;
+  if (r.level >= 2 && p.junkDone) {
+    return actorNeedsUpcardChoice(r, p) ? round : advanceJunkTurn(r);
+  }
 
-  if (r.level === 2) {
+  if (r.level >= 2) {
     const msgBase = p.isJunkBlind
       ? `${p.name} (Junk-Blind) passed blindly in the Junk Chain`
       : `${p.name} passed in the Junk Chain`;
     return completeJunkTurnL2(r, p, msgBase);
   }
 
-  r.junkSwappedSlots = [false, false];
+  r.junkSwappedSlots = isT31Variant(r) ? [false, false, false] : [false, false];
   r.inspectedJunkIndex = null;
   r.inspectedJunkIndices = [];
   if (p.isDealer) {
@@ -690,53 +906,61 @@ export function applyBlackjackJunkSkip(round) {
   if (round.phase !== 'junk_chain') return round;
   const r = cloneRound(round);
   const p = r.participants[r.junkTurnIndex];
-  if (!p) return round;
-
+  if (!p) return finishJunkChain(r);
+  if (p.folded) return advanceJunkTurn(r);
+  if (r.level === 3 && !p.pressDone) return round;
   if (r.level < 2 && p.isDealer && !r.dealerUpcardChosen) return round;
-  if (r.level === 2 && p.junkDone) return round;
+  if (r.level >= 2 && p.junkDone) {
+    return actorNeedsUpcardChoice(r, p) ? round : advanceJunkTurn(r);
+  }
 
   p.folded = false;
-  p.hands[0].status = 'stand';
+  // Keep hand status 'active' so player_turns still visits this seat before auto-standing silently.
 
-  if (r.level === 2) {
-    const msgBase = p.isHero
-      ? 'You have Blackjack (skipping Junk action)'
+  if (r.level >= 2) {
+    const msgBase = p.isDealer
+      ? `${p.name} (Dealer) passed in the Junk Chain`
       : `${p.name} passed in the Junk Chain`;
     return completeJunkTurnL2(r, p, msgBase);
   }
 
   finalizeLevel1Upcard(r, p, 0);
   if (p.isDealer) {
-    r.lastEvent = p.isHero
-      ? `${p.name} (Dealer) has Blackjack!`
-      : `${p.name} (Dealer) passed on the Junk Card.`;
+    r.lastEvent = `${p.name} (Dealer) passed on the Junk Card.`;
     return finishJunkChain(r);
   }
-  r.lastEvent = p.isHero
-    ? 'You have Blackjack! Skipping Junk Chain.'
-    : `${p.name} passed in the Junk Chain.`;
+  r.lastEvent = `${p.name} passed in the Junk Chain.`;
   return advanceJunkTurn(r);
 }
 
 function triggerQuadSplitOnParticipant(r, p) {
+  const t31 = isT31Variant(r);
+  const target = t31 ? 31 : 21;
   const allCards = p.hands.flatMap((h) => h.cards);
-  if (allCards.length !== 4) return false;
+  if (allCards.length !== (t31 ? 6 : 4)) return false;
   const inPlay = activeRoundCards(r);
   p.hasQuadSplit = true;
   p.hands = allCards.map((baseCard) => {
-    const { card: downCard } = drawFromSingleDeck(r.deck, inPlay);
-    if (downCard) inPlay.push(downCard);
+    const { card: down1 } = drawFromSingleDeck(r.deck, inPlay);
+    if (down1) inPlay.push(down1);
+    let down2 = null;
+    if (t31) {
+      const res2 = drawFromSingleDeck(r.deck, inPlay);
+      down2 = res2.card;
+      if (down2) inPlay.push(down2);
+    }
     const cards = [
       { ...baseCard, faceUp: true },
-      ...(downCard ? [{ ...downCard, faceUp: false }] : []),
+      ...(down1 ? [{ ...down1, faceUp: false }] : []),
+      ...(down2 ? [{ ...down2, faceUp: false }] : []),
     ];
-    const ev = evaluateHand(cards, true, r.level);
+    const ev = evaluateHand(cards, true, r.level, r.variant);
     return {
       cards,
       isSplit: true,
       isDoubled: false,
       isQuadSplit: true,
-      status: ev.total === 21 ? 'stand' : 'active',
+      status: ev.total === target ? 'stand' : 'active',
     };
   });
   const firstPlayable = p.hands.findIndex((h) => h.status === 'active');
@@ -754,11 +978,9 @@ function advanceTurn(r) {
     }
   }
   if (r.phase === 'dealer_turn') {
-    // Dealer finished all hands
     r.turnIndex = -1;
     return r;
   }
-  // Move to next active non-dealer player
   for (let i = r.turnIndex + 1; i < r.participants.length; i++) {
     const cand = r.participants[i];
     if (!cand.isDealer && !cand.folded && cand.hands.some((h) => h.status === 'active')) {
@@ -772,7 +994,7 @@ function advanceTurn(r) {
   if (dealerIdx >= 0) {
     const d = r.participants[dealerIdx];
     d.hands[0].cards = d.hands[0].cards.map((c) => ({ ...c, faceUp: true }));
-    const dEval = evaluateHand(d.hands[0].cards, false, r.level);
+    const dEval = evaluateHand(d.hands[0].cards, false, r.level, r.variant);
     if (dEval.isBlackjack && r.level < 2) {
       d.hands[0].status = 'blackjack';
     }
@@ -786,6 +1008,8 @@ function advanceTurn(r) {
 export function applyPlayerHit(round) {
   if (round.phase !== 'player_turns') return round;
   const r = cloneRound(round);
+  const t31 = isT31Variant(r);
+  const target = t31 ? 31 : 21;
   const p = r.participants[r.turnIndex];
   if (!p || p.isDealer) return round;
   const h = p.hands[p.activeHandIndex];
@@ -794,13 +1018,13 @@ export function applyPlayerHit(round) {
   const { card: drawn, reshuffled } = drawFromSingleDeck(r.deck, activeRoundCards(r));
   if (!drawn) return round;
   h.cards.push({ ...drawn, faceUp: true });
-  const ev = evaluateHand(h.cards, h.isSplit, r.level);
+  const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
   const reshuffleTag = reshuffled ? ' (Deck reshuffled)' : '';
 
-  // Check mandatory Quad Split first (before checking 21/stand, unless busted)
-  if (!ev.isBust && qualifiesForQuadSplit(p, r.level)) {
+  // Check mandatory Quad / Sextuple Split first
+  if (!ev.isBust && qualifiesForQuadSplit(p, r.level, r.variant)) {
     triggerQuadSplitOnParticipant(r, p);
-    r.lastEvent = `${p.name} hit and triggered a mandatory Quad Split!${reshuffleTag}`;
+    r.lastEvent = `${p.name} hit and triggered a mandatory ${t31 ? 'Sextuple' : 'Quad'} Split!${reshuffleTag}`;
     if (p.hands.every((handItem) => handItem.status !== 'active')) {
       return advanceTurn(r);
     }
@@ -809,14 +1033,13 @@ export function applyPlayerHit(round) {
 
   if (ev.isBust) {
     h.status = 'bust';
-    // Only show the hand that busted (if busted on a split, do not reveal other split hands)
     h.cards = h.cards.map((c) => ({ ...c, faceUp: true }));
     r.lastEvent = `${p.name} hit and busted (${ev.total}).${reshuffleTag}`;
     return advanceTurn(r);
   }
-  if (ev.total === 21) {
+  if (ev.total === target) {
     h.status = 'stand';
-    r.lastEvent = `${p.name} hit 21.${reshuffleTag}`;
+    r.lastEvent = `${p.name} hit ${target}.${reshuffleTag}`;
     return advanceTurn(r);
   }
   r.lastEvent = `${p.name} hit.${reshuffleTag}`;
@@ -827,9 +1050,18 @@ export function applyPlayerStand(round) {
   if (round.phase !== 'player_turns') return round;
   const r = cloneRound(round);
   const p = r.participants[r.turnIndex];
-  if (!p || p.isDealer) return round;
+  if (!p || p.isDealer || p.folded) {
+    return advanceTurn(r);
+  }
   const h = p.hands[p.activeHandIndex];
-  if (!h || h.status !== 'active') return round;
+  if (!h || h.status !== 'active') {
+    const nextActive = p.hands.findIndex((handItem) => handItem.status === 'active');
+    if (nextActive >= 0) {
+      p.activeHandIndex = nextActive;
+      return r;
+    }
+    return advanceTurn(r);
+  }
 
   h.status = 'stand';
   r.lastEvent = `${p.name} stood.`;
@@ -839,45 +1071,63 @@ export function applyPlayerStand(round) {
 export function applyPlayerSplit(round) {
   if (round.phase !== 'player_turns') return round;
   const r = cloneRound(round);
+  const t31 = isT31Variant(r);
+  const target = t31 ? 31 : 21;
   const p = r.participants[r.turnIndex];
-  if (!canSplitHand(p, r.level) || p.isDealer) return round;
+  const isPairSplit = canSplitHand(p, r.level, r.variant);
+  const isOverbook = !isPairSplit && canOverbookHand(p, r.level, r.variant);
+  if ((!isPairSplit && !isOverbook) || p.isDealer) return round;
 
-  const [c0, c1] = p.hands[0].cards;
-  const draw0 = drawFromSingleDeck(r.deck, activeRoundCards(r));
-  const d0 = draw0.card;
+  const origCards = p.hands[0].cards;
+  const baseCards = t31 ? origCards.slice(0, 3) : origCards.slice(0, 2);
   const keepSecretBase = r.level >= 1;
-  const hand0Cards = [
-    { ...c0, faceUp: keepSecretBase ? c0.faceUp : true },
-    ...(d0 ? [{ ...d0, faceUp: true }] : []),
-  ];
+  const inPlay = activeRoundCards(r);
+  const drawCardIntoPlay = () => {
+    const { card } = drawFromSingleDeck(r.deck, inPlay);
+    if (card) inPlay.push(card);
+    return card;
+  };
 
-  const draw1 = drawFromSingleDeck(r.deck, [...activeRoundCards(r), ...(d0 ? [d0] : [])]);
-  const d1 = draw1.card;
-  const hand1Cards = [
-    { ...c1, faceUp: keepSecretBase ? c1.faceUp : true },
-    ...(d1 ? [{ ...d1, faceUp: true }] : []),
-  ];
+  if (isOverbook) {
+    p.overbooked = true;
+  }
 
-  const ev0 = evaluateHand(hand0Cards, true, r.level);
-  const ev1 = evaluateHand(hand1Cards, true, r.level);
+  p.hands = baseCards.map((origCard) => {
+    const dA = drawCardIntoPlay();
+    const dB = t31 ? drawCardIntoPlay() : null;
+    const handCards = [
+      { ...origCard, faceUp: keepSecretBase ? false : true },
+      ...(dA ? [{ ...dA, faceUp: true }] : []),
+      ...(dB ? [{ ...dB, faceUp: true }] : []),
+    ];
+    const ev = evaluateHand(handCards, true, r.level, r.variant);
+    return {
+      cards: handCards,
+      isSplit: true,
+      isDoubled: false,
+      isTripled: false,
+      isQuadSplit: false,
+      isOverbook,
+      status: ev.total === target ? 'stand' : 'active',
+    };
+  });
 
-  p.hands = [
-    { cards: hand0Cards, isSplit: true, isDoubled: false, isQuadSplit: false, status: ev0.total === 21 ? 'stand' : 'active' },
-    { cards: hand1Cards, isSplit: true, isDoubled: false, isQuadSplit: false, status: ev1.total === 21 ? 'stand' : 'active' },
-  ];
-
-  // Check mandatory Quad Split immediately after Split (e.g., 7-7 + 7-7 or 9-9 + 4-4 or 9-4 + 9-4)
-  if (qualifiesForQuadSplit(p, r.level)) {
+  // Check mandatory Quad / Sextuple Split immediately after Split/Overbook
+  if (qualifiesForQuadSplit(p, r.level, r.variant)) {
     triggerQuadSplitOnParticipant(r, p);
-    r.lastEvent = `${p.name} split and triggered a mandatory Quad Split!`;
+    r.lastEvent = `${p.name} ${isOverbook ? 'overbooked' : 'split'} and triggered a mandatory ${t31 ? 'Sextuple' : 'Quad'} Split!`;
     if (p.hands.every((h) => h.status !== 'active')) {
       return advanceTurn(r);
     }
     return r;
   }
 
-  p.activeHandIndex = p.hands[0].status === 'active' ? 0 : (p.hands[1].status === 'active' ? 1 : 0);
-  r.lastEvent = `${p.name} split into 2 hands.`;
+  const firstPlayable = p.hands.findIndex((h) => h.status === 'active');
+  p.activeHandIndex = firstPlayable >= 0 ? firstPlayable : 0;
+  const handCount = p.hands.length;
+  r.lastEvent = isOverbook
+    ? `${p.name} overbooked into ${handCount} hands (+1).`
+    : `${p.name} split into ${handCount} hands.`;
 
   if (p.hands.every((h) => h.status !== 'active')) {
     return advanceTurn(r);
@@ -889,24 +1139,59 @@ export function applyPlayerDouble(round) {
   if (round.phase !== 'player_turns') return round;
   const r = cloneRound(round);
   const p = r.participants[r.turnIndex];
-  if (!p || p.isDealer || !canDoubleDown(p, r.level)) return round;
+  if (!p || p.isDealer || !canDoubleDown(p, r.level, r.variant)) return round;
   const h = p.hands[p.activeHandIndex];
 
-  const { card: drawn, reshuffled } = drawFromSingleDeck(r.deck, activeRoundCards(r));
-  if (!drawn) return round;
+  const inPlay = activeRoundCards(r);
+  const res1 = drawFromSingleDeck(r.deck, inPlay);
+  if (!res1.card) return round;
+
   h.isDoubled = true;
-  h.cards.push({ ...drawn, faceUp: true });
-  const ev = evaluateHand(h.cards, h.isSplit, r.level);
-  const reshuffleTag = reshuffled ? ' (Deck reshuffled)' : '';
+  h.isTripled = false;
+  h.cards.push({ ...res1.card, faceUp: true });
+  const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
+  const reshuffleTag = res1.reshuffled ? ' (Deck reshuffled)' : '';
 
   if (ev.isBust) {
     h.status = 'bust';
-    // Only show the hand that busted (if busted on a split, do not reveal other split hands)
     h.cards = h.cards.map((c) => ({ ...c, faceUp: true }));
     r.lastEvent = `${p.name} doubled down and busted (${ev.total}).${reshuffleTag}`;
   } else {
     h.status = 'stand';
-    r.lastEvent = `${p.name} doubled down.${reshuffleTag}`;
+    r.lastEvent = `${p.name} doubled down (${ev.total}).${reshuffleTag}`;
+  }
+  return advanceTurn(r);
+}
+
+export function applyPlayerTriple(round) {
+  if (round.phase !== 'player_turns') return round;
+  const r = cloneRound(round);
+  const p = r.participants[r.turnIndex];
+  if (!p || p.isDealer || !canTripleDown(p, r.level, r.variant)) return round;
+  const h = p.hands[p.activeHandIndex];
+
+  const inPlay = activeRoundCards(r);
+  const res1 = drawFromSingleDeck(r.deck, inPlay);
+  if (!res1.card) return round;
+  inPlay.push(res1.card);
+  const res2 = drawFromSingleDeck(r.deck, inPlay);
+  if (!res2.card) return round;
+  const reshuffled = res1.reshuffled || res2.reshuffled;
+
+  h.isDoubled = false;
+  h.isTripled = true;
+  h.cards.push({ ...res1.card, faceUp: true });
+  h.cards.push({ ...res2.card, faceUp: true });
+  const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
+  const reshuffleTag = reshuffled ? ' (Deck reshuffled)' : '';
+
+  if (ev.isBust) {
+    h.status = 'bust';
+    h.cards = h.cards.map((c) => ({ ...c, faceUp: true }));
+    r.lastEvent = `${p.name} tripled down and busted (${ev.total}).${reshuffleTag}`;
+  } else {
+    h.status = 'stand';
+    r.lastEvent = `${p.name} tripled down (${ev.total}).${reshuffleTag}`;
   }
   return advanceTurn(r);
 }
@@ -914,16 +1199,25 @@ export function applyPlayerDouble(round) {
 export function applyDealerHit(round) {
   if (round.phase !== 'dealer_turn') return round;
   const r = cloneRound(round);
+  const t31 = isT31Variant(r);
+  const target = t31 ? 31 : 21;
   const d = r.participants[r.turnIndex];
-  if (!d || !d.isDealer) return round;
+  if (!d || !d.isDealer) return advanceTurn(r);
   const h = d.hands[d.activeHandIndex];
-  if (!h || h.status !== 'active') return round;
-  if (r.level < 2 && !dealerMustHit(h.cards, r.level)) return round;
+  if (!h || h.status !== 'active') {
+    const nextActive = d.hands.findIndex((handItem) => handItem.status === 'active');
+    if (nextActive >= 0) {
+      d.activeHandIndex = nextActive;
+      return r;
+    }
+    return advanceTurn(r);
+  }
+  if (r.level < 2 && !dealerMustHit(h.cards, r.level, r.variant)) return round;
 
   const { card: drawn, reshuffled } = drawFromSingleDeck(r.deck, activeRoundCards(r));
   if (!drawn) return round;
   h.cards.push({ ...drawn, faceUp: true });
-  const ev = evaluateHand(h.cards, h.isSplit, r.level);
+  const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
   const reshuffleTag = reshuffled ? ' (Deck reshuffled)' : '';
 
   if (ev.isBust) {
@@ -931,9 +1225,9 @@ export function applyDealerHit(round) {
     r.lastEvent = `${d.name} (Dealer) hit and busted (${ev.total}).${reshuffleTag}`;
     return advanceTurn(r);
   }
-  if (ev.total === 21) {
+  if (ev.total === target) {
     h.status = 'stand';
-    r.lastEvent = `${d.name} (Dealer) hit 21.${reshuffleTag}`;
+    r.lastEvent = `${d.name} (Dealer) hit ${target}.${reshuffleTag}`;
     return advanceTurn(r);
   }
   r.lastEvent = `${d.name} (Dealer) hit (${ev.total}).${reshuffleTag}`;
@@ -944,11 +1238,16 @@ export function applyDealerStand(round) {
   if (round.phase !== 'dealer_turn') return round;
   const r = cloneRound(round);
   const d = r.participants[r.turnIndex];
-  if (!d || !d.isDealer) return round;
+  if (!d || !d.isDealer) {
+    r.turnIndex = -1;
+    return r;
+  }
   const h = d.hands[d.activeHandIndex];
-  if (!h) return round;
-  if (r.level < 2 && dealerMustHit(h.cards, r.level)) return round;
-  const ev = evaluateHand(h.cards, h.isSplit, r.level);
+  if (!h) {
+    return advanceTurn(r);
+  }
+  if (r.level < 2 && h.status === 'active' && dealerMustHit(h.cards, r.level, r.variant)) return round;
+  const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
   if (h.status === 'active') {
     h.status = ev.isBust ? 'bust' : 'stand';
   }
@@ -959,27 +1258,43 @@ export function applyDealerStand(round) {
 export function applyDealerSplit(round) {
   if (round.phase !== 'dealer_turn' || round.level < 2) return round;
   const r = cloneRound(round);
+  const t31 = isT31Variant(r);
+  const target = t31 ? 31 : 21;
   const d = r.participants[r.turnIndex];
-  if (!d || !d.isDealer || !canSplitHand(d, r.level)) return round;
+  if (!d || !d.isDealer || !canSplitHand(d, r.level, r.variant)) return round;
 
-  const [c0, c1] = d.hands[0].cards;
-  const draw0 = drawFromSingleDeck(r.deck, activeRoundCards(r));
-  const d0 = draw0.card;
-  const hand0Cards = [{ ...c0, faceUp: true }, ...(d0 ? [{ ...d0, faceUp: true }] : [])];
+  const origCards = d.hands[0].cards;
+  const baseCards = t31 ? origCards.slice(0, 3) : origCards.slice(0, 2);
 
-  const draw1 = drawFromSingleDeck(r.deck, [...activeRoundCards(r), ...(d0 ? [d0] : [])]);
-  const d1 = draw1.card;
-  const hand1Cards = [{ ...c1, faceUp: true }, ...(d1 ? [{ ...d1, faceUp: true }] : [])];
+  const inPlay = activeRoundCards(r);
+  const drawCardIntoPlay = () => {
+    const { card } = drawFromSingleDeck(r.deck, inPlay);
+    if (card) inPlay.push(card);
+    return card;
+  };
 
-  const ev0 = evaluateHand(hand0Cards, true, r.level);
-  const ev1 = evaluateHand(hand1Cards, true, r.level);
+  d.hands = baseCards.map((origCard) => {
+    const dA = drawCardIntoPlay();
+    const dB = t31 ? drawCardIntoPlay() : null;
+    const handCards = [
+      { ...origCard, faceUp: true },
+      ...(dA ? [{ ...dA, faceUp: true }] : []),
+      ...(dB ? [{ ...dB, faceUp: true }] : []),
+    ];
+    const ev = evaluateHand(handCards, true, r.level, r.variant);
+    return {
+      cards: handCards,
+      isSplit: true,
+      isDoubled: false,
+      isTripled: false,
+      isQuadSplit: false,
+      status: ev.total === target ? 'stand' : 'active',
+    };
+  });
 
-  d.hands = [
-    { cards: hand0Cards, isSplit: true, isDoubled: false, isQuadSplit: false, status: ev0.total === 21 ? 'stand' : 'active' },
-    { cards: hand1Cards, isSplit: true, isDoubled: false, isQuadSplit: false, status: ev1.total === 21 ? 'stand' : 'active' },
-  ];
-  d.activeHandIndex = d.hands[0].status === 'active' ? 0 : (d.hands[1].status === 'active' ? 1 : 0);
-  r.lastEvent = `${d.name} (Dealer) split into 2 hands.`;
+  const firstPlayable = d.hands.findIndex((h) => h.status === 'active');
+  d.activeHandIndex = firstPlayable >= 0 ? firstPlayable : 0;
+  r.lastEvent = `${d.name} (Dealer) split into ${d.hands.length} hands.`;
 
   if (d.hands.every((h) => h.status !== 'active')) {
     return advanceTurn(r);
@@ -991,15 +1306,18 @@ export function applyDealerDouble(round) {
   if (round.phase !== 'dealer_turn' || round.level < 2) return round;
   const r = cloneRound(round);
   const d = r.participants[r.turnIndex];
-  if (!d || !d.isDealer || !canDoubleDown(d, r.level)) return round;
+  if (!d || !d.isDealer || !canDoubleDown(d, r.level, r.variant)) return round;
   const h = d.hands[d.activeHandIndex];
 
-  const { card: drawn, reshuffled } = drawFromSingleDeck(r.deck, activeRoundCards(r));
-  if (!drawn) return round;
+  const inPlay = activeRoundCards(r);
+  const res1 = drawFromSingleDeck(r.deck, inPlay);
+  if (!res1.card) return round;
+
   h.isDoubled = true;
-  h.cards.push({ ...drawn, faceUp: true });
-  const ev = evaluateHand(h.cards, h.isSplit, r.level);
-  const reshuffleTag = reshuffled ? ' (Deck reshuffled)' : '';
+  h.isTripled = false;
+  h.cards.push({ ...res1.card, faceUp: true });
+  const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
+  const reshuffleTag = res1.reshuffled ? ' (Deck reshuffled)' : '';
 
   if (ev.isBust) {
     h.status = 'bust';
@@ -1011,20 +1329,55 @@ export function applyDealerDouble(round) {
   return advanceTurn(r);
 }
 
-// Natural / 2-card Blackjack strictly beats any non-Blackjack 21
-function handScoreRank(ev) {
+export function applyDealerTriple(round) {
+  if (round.phase !== 'dealer_turn' || round.level < 2) return round;
+  const r = cloneRound(round);
+  const d = r.participants[r.turnIndex];
+  if (!d || !d.isDealer || !canTripleDown(d, r.level, r.variant)) return round;
+  const h = d.hands[d.activeHandIndex];
+
+  const inPlay = activeRoundCards(r);
+  const res1 = drawFromSingleDeck(r.deck, inPlay);
+  if (!res1.card) return round;
+  inPlay.push(res1.card);
+  const res2 = drawFromSingleDeck(r.deck, inPlay);
+  if (!res2.card) return round;
+  const reshuffled = res1.reshuffled || res2.reshuffled;
+
+  h.isDoubled = false;
+  h.isTripled = true;
+  h.cards.push({ ...res1.card, faceUp: true });
+  h.cards.push({ ...res2.card, faceUp: true });
+  const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
+  const reshuffleTag = reshuffled ? ' (Deck reshuffled)' : '';
+
+  if (ev.isBust) {
+    h.status = 'bust';
+    r.lastEvent = `${d.name} (Dealer) tripled down and busted (${ev.total}).${reshuffleTag}`;
+  } else {
+    h.status = 'stand';
+    r.lastEvent = `${d.name} (Dealer) tripled down (${ev.total}).${reshuffleTag}`;
+  }
+  return advanceTurn(r);
+}
+
+// Blackjack strictly beats non-Blackjack target totals (A-10-10 > other 31 in T31; A-10 > 3+-card 21 in Normal)
+function handScoreRank(ev, variant = 'normal') {
   if (!ev) return 0;
   if (ev.isBust) return -1;
+  if (isT31Variant(variant)) {
+    return ev.isBlackjack ? 32 : ev.total;
+  }
   return ev.isBlackjack ? 22 : ev.total;
 }
 
-function compareQuadHandVsDealer(qEval, dealerHandEvals) {
+function compareQuadHandVsDealer(qEval, dealerHandEvals, variant = 'normal') {
   if (qEval.isBust) return 'loss';
-  const qRank = handScoreRank(qEval);
+  const qRank = handScoreRank(qEval, variant);
   if (dealerHandEvals.length === 1) {
     const de = dealerHandEvals[0];
     if (de.isBust) return 'win';
-    const dRank = handScoreRank(de);
+    const dRank = handScoreRank(de, variant);
     if (qRank > dRank) return 'win';
     if (qRank === dRank) return 'push';
     return 'loss';
@@ -1034,7 +1387,7 @@ function compareQuadHandVsDealer(qEval, dealerHandEvals) {
   let losses = 0;
   let pushes = 0;
   for (const de of dealerHandEvals) {
-    const dRank = handScoreRank(de);
+    const dRank = handScoreRank(de, variant);
     if (de.isBust || qRank > dRank) wins += 1;
     else if (qRank === dRank) pushes += 1;
     else losses += 1;
@@ -1048,13 +1401,13 @@ function evaluateForfeits(s, r, validForfeits) {
   const lfs = validForfeits.length > 0 ? validForfeits[0].threshold : null;
   if (lfs === null) return null;
 
-  const hfs = r.level === 2 && validForfeits.length > 0
+  const hfs = r.level >= 2 && validForfeits.length > 0
     ? validForfeits[validForfeits.length - 1].threshold
     : null;
 
-  // Level 2: hitting HFS immediately triggers Highest Forfeit (HF) and resets score to 0
+  // Level 2 & 3: hitting HFS immediately triggers Highest Forfeit (HF) and resets score to 0
   if (hfs !== null && s.score >= hfs) {
-    const fpAwarded = (s.forfeitsDone?.length || 0) + 1;
+    const fpAwarded = validForfeits.length;
     s.fp = (s.fp || 0) + fpAwarded;
     const hfEntry = validForfeits[validForfeits.length - 1];
     const triggered = {
@@ -1086,7 +1439,7 @@ function evaluateForfeits(s, r, validForfeits) {
         tierIdx = i;
       }
     }
-    const fpAwarded = (s.forfeitsDone?.length || 0) + 1;
+    const fpAwarded = tierIdx + 1;
     s.fp = (s.fp || 0) + fpAwarded;
     const triggered = {
       roundNumber: r.roundNumber,
@@ -1104,12 +1457,25 @@ function evaluateForfeits(s, r, validForfeits) {
   return null;
 }
 
+function checkLastStandingElimination(s, validForfeits, options) {
+  const ec = options?.endCondition;
+  if (!ec || ec.type !== 'last_standing') return false;
+  const elimType = ec.eliminationType || 'forfeit_out';
+  const elimVal = Math.max(1, Number(ec.eliminationValue) || validForfeits.length || 1);
+  if (elimType === 'fp_out') {
+    return (s.fp || 0) >= elimVal;
+  }
+  return (s.forfeitsDone?.length || 0) >= elimVal;
+}
+
 /**
  * Settle the round: reveal all cards, compute Absolute (=) then Relative (+/-),
  * apply Level 2 Standard Floor / Breakthrough clamping, and evaluate Forfeits.
  */
-export function settleRound(round, seats, forfeits = []) {
+export function settleRound(round, seats, forfeits = [], options = {}) {
   const r = cloneRound(round);
+  const t31 = isT31Variant(r);
+  const tripleMult = t31 ? 3 : 2;
   r.phase = 'round_over';
   r.turnIndex = -1;
   r.participants.forEach((p) => {
@@ -1123,11 +1489,12 @@ export function settleRound(round, seats, forfeits = []) {
 
   if (r.level === 0) {
     const dealer = r.participants.find((p) => p.isDealer);
-    const dEval = evaluateHand(dealer.hands[0].cards, false, 0);
+    const dEval = evaluateHand(dealer.hands[0].cards, false, 0, r.variant);
+    const dRank = handScoreRank(dEval, r.variant);
 
     const playerEvals = r.participants
       .filter((p) => !p.isDealer)
-      .map((p) => ({ p, ev: evaluateHand(p.hands[0].cards, false, 0) }));
+      .map((p) => ({ p, ev: evaluateHand(p.hands[0].cards, false, 0, r.variant) }));
 
     for (const { p, ev } of playerEvals) {
       const s = seatMap.get(p.seat);
@@ -1135,12 +1502,13 @@ export function settleRound(round, seats, forfeits = []) {
       let outcome = 'push';
       let after = before;
       let deltaText = 'Push (=0)';
+      const pRank = handScoreRank(ev, r.variant);
 
-      if (ev.isBlackjack && !dEval.isBlackjack) {
+      if (ev.isBlackjack && (dEval.isBust || pRank > dRank)) {
         outcome = 'blackjack';
         after = -1;
         deltaText = 'BJ (=-1)';
-      } else if (ev.isBlackjack && dEval.isBlackjack) {
+      } else if (ev.isBlackjack && pRank === dRank) {
         outcome = 'push';
         after = 0;
         deltaText = 'Push (=0)';
@@ -1152,7 +1520,7 @@ export function settleRound(round, seats, forfeits = []) {
         outcome = 'push';
         after = 0;
         deltaText = 'Push (=0)';
-      } else if (handScoreRank(ev) < handScoreRank(dEval)) {
+      } else if (pRank < dRank) {
         outcome = 'loss';
         after = before + 1;
         deltaText = 'Loss (+1)';
@@ -1184,7 +1552,7 @@ export function settleRound(round, seats, forfeits = []) {
       dOutcome = 'bust';
       dAfter = dBefore + 1;
       dDeltaText = 'Bust (+1)';
-    } else if (nonBustedPlayers.length > 0 && nonBustedPlayers.every((x) => handScoreRank(x.ev) > handScoreRank(dEval))) {
+    } else if (nonBustedPlayers.length > 0 && nonBustedPlayers.every((x) => handScoreRank(x.ev, r.variant) > dRank)) {
       dOutcome = 'loss';
       dAfter = dBefore + 1;
       dDeltaText = 'Loss (+1)';
@@ -1210,17 +1578,17 @@ export function settleRound(round, seats, forfeits = []) {
     r.participants.forEach((p) => {
       if (p.folded) return;
       p.hands.forEach((h, hIdx) => {
-        const ev = evaluateHand(h.cards, h.isSplit, 1);
+        const ev = evaluateHand(h.cards, h.isSplit, 1, r.variant);
         allHands.push({ p, h, hIdx, ev });
       });
     });
 
     const nonBusted = allHands.filter((item) => !item.ev.isBust);
-    const maxRank = nonBusted.length ? Math.max(...nonBusted.map((x) => handScoreRank(x.ev))) : null;
-    const minRank = nonBusted.length ? Math.min(...nonBusted.map((x) => handScoreRank(x.ev))) : null;
+    const maxRank = nonBusted.length ? Math.max(...nonBusted.map((x) => handScoreRank(x.ev, r.variant))) : null;
+    const minRank = nonBusted.length ? Math.min(...nonBusted.map((x) => handScoreRank(x.ev, r.variant))) : null;
 
     for (const item of allHands) {
-      const rank = handScoreRank(item.ev);
+      const rank = handScoreRank(item.ev, r.variant);
       if (item.ev.isBlackjack) item.h.outcome = 'blackjack';
       else if (item.ev.isBust) item.h.outcome = 'bust';
       else if (maxRank !== null && rank === maxRank) item.h.outcome = 'win';
@@ -1258,7 +1626,7 @@ export function settleRound(round, seats, forfeits = []) {
 
       if (numBJ > 0) {
         score = -2 * numBJ;
-        parts.push(`BJ (=${score})`);
+        parts.push(numBJ > 1 ? `${numBJ}× BJ (=${score})` : `BJ (=${score})`);
       } else if (numWin > 0) {
         score = -1 * numWin;
         parts.push(numWin > 1 ? `${numWin} Wins (=${score})` : 'Win (=-1)');
@@ -1278,6 +1646,11 @@ export function settleRound(round, seats, forfeits = []) {
 
       s.score = score;
       const triggered = evaluateForfeits(s, r, validForfeits);
+      if (checkLastStandingElimination(s, validForfeits, options)) {
+        s.eliminated = true;
+        s.eliminatedRound = r.roundNumber;
+        p.eliminatedNow = true;
+      }
       p.roundOutcome = outcomes.join(' / ');
       p.scoreBefore = before;
       p.scoreAfter = score;
@@ -1289,31 +1662,36 @@ export function settleRound(round, seats, forfeits = []) {
     return { round: r, nextSeats: seats.map((s) => seatMap.get(s.seat)) };
   }
 
-  // ---------------- LEVEL 2 SETTLEMENT ----------------
+  // ---------------- LEVEL 2 & LEVEL 3 SETTLEMENT ----------------
+  const isL3 = r.level === 3;
   const dealer = r.participants.find((p) => p.isDealer);
-  const dealerHandEvals = dealer.hands.map((h) => evaluateHand(h.cards, h.isSplit, 2));
+  const dealerHandEvals = dealer.hands.map((h) => evaluateHand(h.cards, h.isSplit, r.level, r.variant));
 
-  // Standard (non-Quad-Split, non-folded) hands compete across the table
+  // Standard (non-Quad/Sextuple-Split, non-folded) hands compete across the table
   const stdHands = [];
   r.participants.forEach((p) => {
     if (p.folded || p.hasQuadSplit) return;
     p.hands.forEach((h, hIdx) => {
-      const ev = evaluateHand(h.cards, h.isSplit, 2);
+      const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
       stdHands.push({ p, h, hIdx, ev });
     });
   });
 
   const stdNonBusted = stdHands.filter((x) => !x.ev.isBust);
-  const stdMaxRank = stdNonBusted.length ? Math.max(...stdNonBusted.map((x) => handScoreRank(x.ev))) : null;
-  const stdMinRank = stdNonBusted.length ? Math.min(...stdNonBusted.map((x) => handScoreRank(x.ev))) : null;
+  const stdMaxRank = stdNonBusted.length ? Math.max(...stdNonBusted.map((x) => handScoreRank(x.ev, r.variant))) : null;
+  const stdMinRank = stdNonBusted.length ? Math.min(...stdNonBusted.map((x) => handScoreRank(x.ev, r.variant))) : null;
 
   for (const item of stdHands) {
-    const rank = handScoreRank(item.ev);
+    const rank = handScoreRank(item.ev, r.variant);
     if (item.ev.isBlackjack) item.h.outcome = 'blackjack';
     else if (item.ev.isBust) item.h.outcome = 'bust';
     else if (stdMaxRank !== null && rank === stdMaxRank) item.h.outcome = 'win';
-    else if (stdMinRank !== null && rank === stdMinRank && stdMinRank < stdMaxRank) item.h.outcome = 'loss';
+    else if (stdMinRank !== null && rank === stdMinRank && minMaxDiff(stdMinRank, stdMaxRank)) item.h.outcome = 'loss';
     else item.h.outcome = 'push';
+  }
+
+  function minMaxDiff(mn, mx) {
+    return mn !== null && mx !== null && mn < mx;
   }
 
   // Check Dealer No-BJ Win: Dealer holds sole or tied stdMaxRank without BJ & no standard Player busted
@@ -1321,14 +1699,33 @@ export function settleRound(round, seats, forfeits = []) {
   const dealerHasNoBjWin =
     stdMaxRank !== null &&
     !anyStdPlayerBust &&
-    dealerHandEvals.some((de) => !de.isBust && !de.isBlackjack && handScoreRank(de) === stdMaxRank);
+    dealerHandEvals.some((de) => !de.isBust && !de.isBlackjack && handScoreRank(de, r.variant) === stdMaxRank);
 
-  // Count standard Blackjack participants for Sole BJ
+  // Count standard Blackjack participants
   const bjParticipantCount = r.participants.filter(
     (p) => !p.folded && !p.hasQuadSplit && p.hands.some((h) => h.outcome === 'blackjack')
   ).length;
 
-  const lfsForFreefall = validForfeits.length > 0 ? validForfeits[0].threshold : 4;
+  const lfsForFreefall = validForfeits.length > 0 ? validForfeits[0].threshold : 3;
+  const curse = isL3 ? describeCurse(r.curseCard) : null;
+
+  const computeCurseDelta = (p, quadPushed = false, stdPushCount = 0) => {
+    if (!isL3 || !curse) return 0;
+    const allFinalCards = p.hands.flatMap((h) => h.cards || []);
+    if (curse.suit === 's') {
+      return allFinalCards.filter((c) => c.rank === curse.rank).length;
+    }
+    if (curse.suit === 'h') {
+      return -allFinalCards.filter((c) => c.rank === curse.rank).length;
+    }
+    if (curse.suit === 'd') {
+      return allFinalCards.filter((c) => c.suit === 'd').length;
+    }
+    if (curse.suit === 'c') {
+      return (stdPushCount > 0 || quadPushed) ? 1 : 0;
+    }
+    return 0;
+  };
 
   for (const p of r.participants) {
     const s = seatMap.get(p.seat);
@@ -1338,6 +1735,7 @@ export function settleRound(round, seats, forfeits = []) {
     let breakthrough = false;
 
     if (p.folded) {
+      p.pressed = false;
       s.score = before;
       s.junkBlind = true;
       p.roundOutcome = 'folded';
@@ -1354,12 +1752,13 @@ export function settleRound(round, seats, forfeits = []) {
     s.consecutiveFolds = 0;
 
     if (p.hasQuadSplit) {
+      const totalSplitHands = t31 ? 6 : 4;
       let quadW = 0;
       let quadP = 0;
       let quadL = 0;
-      const evals = p.hands.map((h) => evaluateHand(h.cards, true, 2));
+      const evals = p.hands.map((h) => evaluateHand(h.cards, true, r.level, r.variant));
       p.hands.forEach((h, idx) => {
-        const res = compareQuadHandVsDealer(evals[idx], dealerHandEvals);
+        const res = compareQuadHandVsDealer(evals[idx], dealerHandEvals, r.variant);
         h.outcome = res;
         if (res === 'win') quadW += 1;
         else if (res === 'push') quadP += 1;
@@ -1368,37 +1767,49 @@ export function settleRound(round, seats, forfeits = []) {
 
       const allBJs = evals.every((e) => e.isBlackjack);
       const all21s = evals.every((e) => e.is21);
-      let score = before;
+      let base = before;
 
       if (allBJs) {
-        score = -8;
+        base = -8;
         breakthrough = true;
         parts.push('God Hand (=-8)');
       } else if (all21s) {
-        score = -7;
+        base = -7;
         breakthrough = true;
         parts.push('Apex Hand (=-7)');
-      } else if (quadW === 4 && quadP === 0 && quadL === 0) {
-        score = -5;
+      } else if (quadW === totalSplitHands && quadP === 0 && quadL === 0) {
+        base = -5;
         breakthrough = true;
-        parts.push('True Sweep 4-0-0 (=-5)');
-      } else if (quadW === 0 && quadP === 0 && quadL === 4) {
-        score = Math.max(lfsForFreefall, before + 3);
-        parts.push(`Freefall 0-0-4 (=${score})`);
+        parts.push(`True Sweep ${totalSplitHands}-0-0 (=-5)`);
+      } else if (quadW === 0 && quadP === 0 && quadL === totalSplitHands) {
+        base = Math.max(lfsForFreefall, before + 3);
+        parts.push(`Freefall 0-0-${totalSplitHands} (=${base})`);
       } else {
-        score = quadL - quadW;
-        parts.push(`Quad ${quadW}-${quadP}-${quadL} (=${score})`);
+        base = quadL - quadW;
+        parts.push(`${t31 ? 'Sextuple' : 'Quad'} ${quadW}-${quadP}-${quadL} (=${base})`);
       }
 
-      if (!breakthrough) {
-        score = Math.max(prevFloor, score);
+      const overbookPenalty = isL3 && p.overbooked ? 1 : 0;
+      if (overbookPenalty > 0) parts.push('Overbook (+1)');
+
+      const curseDelta = computeCurseDelta(p, !breakthrough && quadP > 0 && quadW === quadL, 0);
+      if (curseDelta !== 0) {
+        parts.push(`Curse ${curse.shortLabel} (${curseDelta > 0 ? '+' : ''}${curseDelta})`);
       }
+
+      const rawScore = base + overbookPenalty + curseDelta;
+      let score = breakthrough ? rawScore : Math.max(prevFloor, rawScore);
       let nextFloor = prevFloor;
       if (score >= STANDARD_FLOOR_L2) nextFloor = STANDARD_FLOOR_L2;
       else if (breakthrough) nextFloor = Math.min(prevFloor, score);
 
       s.score = score;
       const triggered = evaluateForfeits(s, r, validForfeits);
+      if (checkLastStandingElimination(s, validForfeits, options)) {
+        s.eliminated = true;
+        s.eliminatedRound = r.roundNumber;
+        p.eliminatedNow = true;
+      }
       if (s.score >= STANDARD_FLOOR_L2) nextFloor = STANDARD_FLOOR_L2;
       s.activeFloor = nextFloor;
       p.roundOutcome = `${quadW}-${quadP}-${quadL}`;
@@ -1411,25 +1822,26 @@ export function settleRound(round, seats, forfeits = []) {
       continue;
     }
 
-    // Standard Level 2 scoring: Step 1 Absolute (=), Step 2 Relative (+/-)
+    // Standard Level 2 / 3 scoring:
+    // Absolute (=), Relative (+/-), Press (2× Rel), Overbook (+1), Curse, Floor, Forfeit
     let base = before;
-    const doublePushes = p.hands.filter((h) => h.outcome === 'push' && h.isDoubled).length;
-    const pushes = p.hands.filter((h) => h.outcome === 'push' && !h.isDoubled).length;
+    const totalPushes = p.hands.filter((h) => h.outcome === 'push').length;
 
     let rel = 0;
-    if (doublePushes > 0) {
-      parts.push(doublePushes > 1 ? `${doublePushes}× 2×Push (+0)` : '2× Push (+0)');
-    }
-    if (pushes > 0) {
-      parts.push(pushes > 1 ? `${pushes}× Push (+0)` : 'Push (+0)');
+    if (totalPushes > 0) {
+      parts.push(totalPushes > 1 ? `${totalPushes}× Push (+0)` : 'Push (+0)');
     }
     const bjCount = p.hands.filter((h) => h.outcome === 'blackjack').length;
     if (bjCount > 0) {
       const isSole = bjParticipantCount === 1;
-      if (bjCount >= 2) {
+      if (bjCount >= 2 && !p.overbooked) {
         base = -4;
         breakthrough = true;
-        parts.push('Two Blackjacks (=-4)');
+        parts.push(bjCount >= 3 ? `${bjCount}× BJ (=-4)` : 'Two Blackjacks (=-4)');
+      } else if (bjCount >= 2 && p.overbooked) {
+        // Overbooking cannot achieve Two Blackjacks (=-4); counts as normal Blackjacks
+        rel -= 2 * bjCount;
+        parts.push(`${bjCount}× BJ (${-2 * bjCount})`);
       } else if (isSole) {
         rel -= 3;
         parts.push('Sole BJ (-3)');
@@ -1439,36 +1851,39 @@ export function settleRound(round, seats, forfeits = []) {
       }
     }
 
+    // Stake multiplier helper (Double = 2×, Triple = 3×, Standard = 1×)
+    const handMult = (h) => (h.isTripled ? 3 : (h.isDoubled ? 2 : 1));
+
     // Wins
     const winHands = p.hands.filter((h) => h.outcome === 'win');
     if (winHands.length > 0) {
       if (p.isDealer && dealerHasNoBjWin) {
-        // One win counts as Dealer No-BJ Win (-2); any 2nd split win adds normally
-        const dWinVal = winHands[0].isDoubled ? -2 : -2;
-        rel += dWinVal;
+        rel += -2;
         parts.push('Dealer No-BJ Win (-2)');
         for (let i = 1; i < winHands.length; i++) {
-          const wv = winHands[i].isDoubled ? -2 : -1;
+          const m = handMult(winHands[i]);
+          const wv = -m;
           rel += wv;
-          parts.push(winHands[i].isDoubled ? '2× Win (-2)' : 'Win (-1)');
+          parts.push(m > 1 ? `${m}× Win (${wv})` : 'Win (-1)');
         }
       } else {
         winHands.forEach((h) => {
-          const wv = h.isDoubled ? -2 : -1;
+          const m = handMult(h);
+          const wv = -m;
           rel += wv;
-          parts.push(h.isDoubled ? '2× Win (-2)' : 'Win (-1)');
+          parts.push(m > 1 ? `${m}× Win (${wv})` : 'Win (-1)');
         });
       }
     }
 
     // Busts
     p.hands.filter((h) => h.outcome === 'bust').forEach((h) => {
-      const bv = h.isDoubled ? 2 : 1;
-      rel += bv;
-      parts.push(h.isDoubled ? '2× Bust (+2)' : 'Bust (+1)');
+      const m = handMult(h);
+      rel += m;
+      parts.push(m > 1 ? `${m}× Bust (+${m})` : 'Bust (+1)');
     });
 
-    // Losses (if Dealer No-BJ Win occurred, players who didn't tie stdMax take Lose to No-BJ Dealer +2)
+    // Losses
     const lossHands = p.hands.filter((h) => h.outcome === 'loss');
     if (lossHands.length > 0) {
       if (!p.isDealer && dealerHasNoBjWin) {
@@ -1477,36 +1892,48 @@ export function settleRound(round, seats, forfeits = []) {
             rel += 2;
             parts.push('Lose No-BJ Dealer (+2)');
           } else {
-            const lv = h.isDoubled ? 2 : 1;
-            rel += lv;
-            parts.push(h.isDoubled ? '2× Loss (+2)' : 'Loss (+1)');
+            const m = handMult(h);
+            rel += m;
+            parts.push(m > 1 ? `${m}× Loss (+${m})` : 'Loss (+1)');
           }
         });
       } else {
         lossHands.forEach((h) => {
-          const lv = h.isDoubled ? 2 : 1;
-          rel += lv;
-          parts.push(h.isDoubled ? '2× Loss (+2)' : 'Loss (+1)');
+          const m = handMult(h);
+          rel += m;
+          parts.push(m > 1 ? `${m}× Loss (+${m})` : 'Loss (+1)');
         });
       }
     } else if (!p.isDealer && dealerHasNoBjWin) {
-      // Any player who didn't tie Dealer for highest total (e.g. pushed between high & low) is punished (+2)
       const tiedDealerHigh = p.hands.some((h) => {
-        const ev = evaluateHand(h.cards, h.isSplit, 2);
-        return !ev.isBust && handScoreRank(ev) === stdMaxRank;
+        const ev = evaluateHand(h.cards, h.isSplit, r.level, r.variant);
+        return !ev.isBust && handScoreRank(ev, r.variant) === stdMaxRank;
       });
-      if (!tiedDealerHigh && pushes === 0 && doublePushes === 0) {
-        // Wait: if they had no loss hand and no win hand, they didn't tie Dealer
-        rel += 2;
-        parts.push('Lose No-BJ Dealer (+2)');
-      } else if (!tiedDealerHigh && (pushes > 0 || doublePushes > 0)) {
-        // Even if they had a middle Push hand in >2 players, rule 2.20 says "Any Player who does not tie with the Dealer for highest total is punished"
+      if (!tiedDealerHigh) {
         rel += 2;
         parts.push('Lose No-BJ Dealer (+2)');
       }
     }
 
-    const rawScore = base + rel;
+    // Press (doubles Relative +/- modifiers)
+    if (isL3 && p.pressed) {
+      rel *= 2;
+      parts.push('Press (×2 Rel)');
+    }
+
+    // Overbooking (+1 penalty)
+    const overbookPenalty = isL3 && p.overbooked ? 1 : 0;
+    if (overbookPenalty > 0) {
+      parts.push('Overbook (+1)');
+    }
+
+    // Table Curse
+    const curseDelta = computeCurseDelta(p, false, totalPushes);
+    if (curseDelta !== 0) {
+      parts.push(`Curse ${curse.shortLabel} (${curseDelta > 0 ? '+' : ''}${curseDelta})`);
+    }
+
+    const rawScore = base + rel + overbookPenalty + curseDelta;
     const score = breakthrough ? rawScore : Math.max(prevFloor, rawScore);
     let nextFloor = prevFloor;
     if (score >= STANDARD_FLOOR_L2) nextFloor = STANDARD_FLOOR_L2;
@@ -1514,6 +1941,11 @@ export function settleRound(round, seats, forfeits = []) {
 
     s.score = score;
     const triggered = evaluateForfeits(s, r, validForfeits);
+    if (checkLastStandingElimination(s, validForfeits, options)) {
+      s.eliminated = true;
+      s.eliminatedRound = r.roundNumber;
+      p.eliminatedNow = true;
+    }
     if (s.score >= STANDARD_FLOOR_L2) nextFloor = STANDARD_FLOOR_L2;
     s.activeFloor = nextFloor;
 
@@ -1532,60 +1964,472 @@ export function settleRound(round, seats, forfeits = []) {
 
 // ---------------- Bot AI Decisions ----------------
 
-function handStrengthRank(cards, level = 1) {
-  const ev = evaluateHand(cards, false, level);
-  if (ev.isBlackjack) return 100;
-  if (ev.total === 20) return 90;
-  if (ev.total === 19) return 78;
-  if (ev.total === 18) return 65;
-  if (ev.isSoft) return 55 + (ev.total - 12);
-  if (ev.total === 11) return 60;
-  if (ev.total === 10) return 52;
-  if (ev.total === 9) return 38;
-  if (ev.total >= 12 && ev.total <= 16) return 12 - (ev.total - 12);
-  return 25;
+/**
+ * Gather only FAIR information visible to `actor`:
+ * - Actor's own cards (both hidden and faceUp)
+ * - Other seats' faceUp cards only
+ * - Any Junk Cards actor has inspected during the current Junk turn
+ */
+function buildBotKnowledge(round, actor) {
+  const t31 = isT31Variant(round);
+  const target = t31 ? 31 : 21;
+  const seenCounts = new Map();
+  const seenRankCounts = new Map();
+  let seenTotal = 0;
+
+  const markCard = (c) => {
+    if (!c || !c.rank || !c.suit) return;
+    const key = `${c.rank}${c.suit}`;
+    if (seenCounts.has(key)) return;
+    seenCounts.set(key, c);
+    seenRankCounts.set(c.rank, (seenRankCounts.get(c.rank) || 0) + 1);
+    seenTotal += 1;
+  };
+
+  for (const p of (round?.participants || [])) {
+    const isSelf = p.seat === actor.seat;
+    for (const h of (p.hands || [])) {
+      for (const c of (h.cards || [])) {
+        if (isSelf || c.faceUp) markCard(c);
+      }
+    }
+  }
+  if (Array.isArray(round?.splitDiscards)) {
+    for (const c of round.splitDiscards) {
+      if (c && c.faceUp) markCard(c);
+    }
+  }
+
+  if (round?.phase === 'junk_chain') {
+    if (round.level === 1 && round.junkCard && !actor.isJunkBlind) {
+      markCard(round.junkCard);
+    } else if (round.level >= 2 && Array.isArray(round.junkCards) && !actor.isJunkBlind) {
+      const inspected = Array.isArray(round.inspectedJunkIndices) ? round.inspectedJunkIndices : [];
+      for (const idx of inspected) {
+        if (round.junkCards[idx]) markCard(round.junkCards[idx]);
+      }
+    }
+  }
+
+  // Remaining 52-card single-round deck distribution
+  const remainingByVal = { 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0 };
+  let remainingTotal = 0;
+  for (const r of TB_RANKS) {
+    const left = Math.max(0, 4 - (seenRankCounts.get(r) || 0));
+    const v = cardPointValue(r);
+    remainingByVal[v] = (remainingByVal[v] || 0) + left;
+    remainingTotal += left;
+  }
+
+  const tenShare = remainingTotal > 0 ? remainingByVal[10] / remainingTotal : (16 / 52);
+  const lowShare = remainingTotal > 0
+    ? (remainingByVal[2] + remainingByVal[3] + remainingByVal[4] + remainingByVal[5] + remainingByVal[6]) / remainingTotal
+    : (20 / 52);
+
+  // Average unknown card point value from remaining deck
+  let avgHiddenVal = 7.3;
+  if (remainingTotal > 0) {
+    let sum = 0;
+    for (const v of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+      sum += (v === 11 ? 9.5 : v) * remainingByVal[v];
+    }
+    avgHiddenVal = sum / remainingTotal;
+  }
+
+  // Opponent table hand summary (using strictly fair visible information)
+  const oppHands = [];
+  let knownMaxNonBust = 0;
+  let knownMinNonBust = 99;
+  let estMaxNonBust = 0;
+  let estMinNonBust = 99;
+  let anyStandardBust = false;
+  let anyOpponentBust = false;
+  let knownBjCount = 0;
+  let activeOppHandCount = 0;
+  let activeOppNotActedCount = 0;
+
+  const actorIdx = (round?.participants || []).findIndex((p) => p.seat === actor.seat);
+
+  for (let i = 0; i < (round?.participants || []).length; i++) {
+    const p = round.participants[i];
+    if (p.seat === actor.seat || p.folded) continue;
+    for (const h of (p.hands || [])) {
+      const allVis = h.cards.every((c) => c.faceUp);
+      if (allVis) {
+        const ev = evaluateHand(h.cards, h.isSplit, round.level, round.variant);
+        if (ev.isBust) {
+          anyOpponentBust = true;
+          if (!p.isDealer && !h.isQuadSplit) anyStandardBust = true;
+        } else {
+          activeOppHandCount += 1;
+          if (ev.isBlackjack) knownBjCount += 1;
+          knownMaxNonBust = Math.max(knownMaxNonBust, ev.total);
+          knownMinNonBust = Math.min(knownMinNonBust, ev.total);
+          estMaxNonBust = Math.max(estMaxNonBust, ev.total);
+          estMinNonBust = Math.min(estMinNonBust, ev.total);
+        }
+      } else {
+        activeOppHandCount += 1;
+        if (round.phase === 'player_turns' && i > actorIdx) activeOppNotActedCount += 1;
+        const vis = h.cards.filter((c) => c.faceUp);
+        const hiddenCount = h.cards.length - vis.length;
+        const visEval = evaluateHand(vis, h.isSplit, round.level, round.variant);
+        let estTotal;
+        if (vis.length > 0) {
+          const stood = h.status === 'stand';
+          const upVal = cardPointValue(vis[0].rank);
+          const inferredHidden = stood && hiddenCount === 1
+            ? (upVal >= 10 ? 8.5 : upVal <= 6 ? 9.5 : 8)
+            : avgHiddenVal;
+          estTotal = Math.min(target, visEval.total + Math.round(inferredHidden * hiddenCount));
+        } else {
+          estTotal = t31
+            ? (h.status === 'stand' ? 28 : 26)
+            : (h.status === 'stand' ? 18 : 17);
+        }
+        estMaxNonBust = Math.max(estMaxNonBust, estTotal);
+        estMinNonBust = Math.min(estMinNonBust, estTotal);
+      }
+    }
+  }
+
+  const dealer = (round?.participants || []).find((p) => p.isDealer);
+  const dealerVisCards = dealer?.hands?.[0]?.cards?.filter((c) => c.faceUp) || [];
+  const dealerUp = dealerVisCards[0];
+  const dealerUpVal = dealerUp ? cardPointValue(dealerUp.rank) : 7;
+  const dealerVisEval = dealerVisCards.length > 0 ? evaluateHand(dealerVisCards, false, round?.level || 0, round?.variant) : null;
+  const dealerWeakUp = t31
+    ? (dealerVisCards.length >= 2
+        ? (dealerVisEval && !dealerVisEval.isSoft && dealerVisEval.total >= 12 && dealerVisEval.total <= 16)
+        : dealerUpVal >= 2 && dealerUpVal <= 6)
+    : (dealerUpVal >= 2 && dealerUpVal <= 6);
+
+  return {
+    t31,
+    target,
+    remainingByVal,
+    remainingTotal,
+    tenShare,
+    lowShare,
+    avgHiddenVal,
+    oppHands,
+    knownMaxNonBust,
+    knownMinNonBust: knownMinNonBust === 99 ? 0 : knownMinNonBust,
+    estMaxNonBust,
+    estMinNonBust: estMinNonBust === 99 ? 0 : estMinNonBust,
+    anyStandardBust,
+    anyOpponentBust,
+    knownBjCount,
+    activeOppHandCount,
+    activeOppNotActedCount,
+    dealerUpVal,
+    dealerVisTotal: dealerVisEval?.total || dealerUpVal,
+    dealerWeakUp,
+    curse: round?.level === 3 ? describeCurse(round.curseCard) : null,
+    remainingAfterActorInJunk: Math.max(0, (round?.participants?.length || 1) - 1 - (actorIdx >= 0 ? actorIdx : 0)),
+  };
+}
+
+function handHitStats(cards, knowledge, isSplit = false, level = 1, variant = 'normal') {
+  const t31 = isT31Variant(variant);
+  const goodCutoff = t31 ? 28 : 18;
+  const curEval = evaluateHand(cards, isSplit, level, variant);
+  if (curEval.isBust || knowledge.remainingTotal <= 0) {
+    return { curEval, bustProb: 1, make18PlusProb: 0, improveNoBustProb: 0, twoCardBustProb: 1 };
+  }
+  let bustCards = 0;
+  let make18Plus = 0;
+  let improveNoBust = 0;
+  for (const v of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+    const cnt = knowledge.remainingByVal[v] || 0;
+    if (cnt === 0) continue;
+    const rankSample = v === 11 ? 'A' : v === 10 ? 'K' : String(v);
+    const nextEval = evaluateHand([...cards, { rank: rankSample, suit: 's' }], isSplit, level, variant);
+    if (nextEval.isBust) {
+      bustCards += cnt;
+    } else {
+      if (nextEval.total >= goodCutoff) make18Plus += cnt;
+      if (nextEval.total > curEval.total) improveNoBust += cnt;
+    }
+  }
+
+  // Exact 2-card draw bust probability (for Torture 31 Triple Down evaluation)
+  let twoCardBustProb = bustCards / knowledge.remainingTotal;
+  if (t31 && knowledge.remainingTotal >= 2) {
+    let totalPairs = 0;
+    let bustPairs = 0;
+    const vals = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    for (let i = 0; i < vals.length; i++) {
+      const v1 = vals[i];
+      const c1 = knowledge.remainingByVal[v1] || 0;
+      if (c1 === 0) continue;
+      const r1 = v1 === 11 ? 'A' : v1 === 10 ? 'K' : String(v1);
+      for (let j = i; j < vals.length; j++) {
+        const v2 = vals[j];
+        const c2 = knowledge.remainingByVal[v2] || 0;
+        const pairWays = i === j ? (c1 * (c1 - 1)) / 2 : c1 * c2;
+        if (pairWays <= 0) continue;
+        const r2 = v2 === 11 ? 'A' : v2 === 10 ? 'K' : String(v2);
+        totalPairs += pairWays;
+        const ev2 = evaluateHand([...cards, { rank: r1, suit: 's' }, { rank: r2, suit: 'h' }], isSplit, level, variant);
+        if (ev2.isBust) bustPairs += pairWays;
+      }
+    }
+    twoCardBustProb = totalPairs > 0 ? bustPairs / totalPairs : 1;
+  }
+
+  return {
+    curEval,
+    bustProb: bustCards / knowledge.remainingTotal,
+    make18PlusProb: make18Plus / knowledge.remainingTotal,
+    improveNoBustProb: improveNoBust / knowledge.remainingTotal,
+    twoCardBustProb,
+  };
+}
+
+function curseCardPenalty(card, curse) {
+  if (!card || !curse) return 0;
+  if (curse.suit === 's' && card.rank === curse.rank) return 1;
+  if (curse.suit === 'h' && card.rank === curse.rank) return -1;
+  if (curse.suit === 'd' && card.suit === 'd') return 1;
+  return 0;
+}
+
+function handStrengthRank(cards, level = 1, curse = null, variant = 'normal') {
+  const t31 = isT31Variant(variant);
+  const ev = evaluateHand(cards, false, level, variant);
+  let score = 25;
+
+  if (t31) {
+    if (ev.isBlackjack) score = 115;
+    else if (ev.total === 31) score = 104;
+    else if (ev.total === 30) score = 95;
+    else if (ev.total === 29) score = 83;
+    else if (ev.total === 28) score = 66;
+    else if (ev.isSoft) score = 55 + (ev.total - 20) * 2;
+    else if (ev.total >= 19 && ev.total <= 21) score = 58 + (ev.total - 19) * 3; // Triple Down sweet spot
+    else if (ev.total === 18) score = 52;
+    else if (ev.total >= 22 && ev.total <= 26) score = 14 - (ev.total - 22); // Stiff zone
+    else if (ev.total === 27) score = 36;
+
+    // Pair / Sextuple potential in 3-card hand
+    if (level >= 1 && cards.length === 3) {
+      const pair = findSplitPairIndices(cards);
+      if (pair) {
+        const pv = cardPointValue(cards[pair[0]].rank);
+        if (pv === 11) score = Math.max(score, 84);
+        else if (pv === 8 || pv === 9) score = Math.max(score, 66);
+      }
+    }
+
+    if (level === 3 && curse) {
+      for (const c of cards) {
+        score -= curseCardPenalty(c, curse) * 14;
+      }
+      if (curse.suit === 'c' && (ev.total === 27 || ev.total === 28)) {
+        score -= 8;
+      }
+    }
+    return score;
+  }
+
+  if (ev.isBlackjack) score = 115;
+  else if (ev.total === 20) score = 95;
+  else if (ev.total === 19) score = 82;
+  else if (ev.total === 18) score = 64;
+  else if (ev.isSoft) score = 56 + (ev.total - 12) * 2;
+  else if (ev.total === 11) score = 62;
+  else if (ev.total === 10) score = 53;
+  else if (ev.total === 9) score = 38;
+  else if (ev.total >= 12 && ev.total <= 16) score = 12 - (ev.total - 12);
+
+  // Pair split value bonus (A-A, 8-8, 9-9)
+  if (level >= 1 && cards.length === 2 && cardPointValue(cards[0].rank) === cardPointValue(cards[1].rank)) {
+    const pv = cardPointValue(cards[0].rank);
+    if (pv === 11) score = Math.max(score, 84);
+    else if (pv === 8) score = Math.max(score, 62);
+    else if (pv === 9) score = Math.max(score, 68);
+  }
+
+  // Level 3 Curse adjustment (+14 per net Curse point advantage)
+  if (level === 3 && curse) {
+    for (const c of cards) {
+      score -= curseCardPenalty(c, curse) * 14;
+    }
+    if (curse.suit === 'c' && (ev.total === 17 || ev.total === 18)) {
+      score -= 8; // Pushing under Clubs costs +1
+    }
+  }
+  return score;
 }
 
 export function decideBotFoldAction(round, participant, difficulty = 'medium') {
   const check = canFoldParticipant(round, participant);
   if (!check.ok) return 'play';
 
-  // Bot inspects BOTH of its hole cards (plus any inspected Junk Card)
+  const t31 = isT31Variant(round);
+  const stiffLow = t31 ? 22 : 12;
+  const stiffHigh = t31 ? 26 : 16;
+  const goodCutoff = t31 ? 28 : 18;
+  const strongTableCutoff = t31 ? 29 : 19;
+
   const cards = participant.hands[0]?.cards || [];
-  const ev = evaluateHand(cards, false, round.level);
-  if (ev.isBlackjack || ev.total >= 18) return 'play';
+  const ev = evaluateHand(cards, false, round.level, round.variant);
+  if (ev.isBlackjack || ev.total >= goodCutoff) return 'play';
 
   const score = participant.scoreBefore ?? 0;
+
   if (difficulty === 'easy') {
-    return ev.total >= 12 && ev.total <= 15 && Math.random() < 0.25 ? 'fold' : 'play';
+    return ev.total <= (stiffHigh - 1) && Math.random() < 0.28 ? 'fold' : 'play';
   }
-  const danger = score >= 3 ? 0.55 : score >= 1 ? 0.3 : 0.12;
-  const junkBlindPenalty = participant.isJunkBlind ? 0.85 : 1;
-  if (!ev.isSoft && ev.total >= 12 && ev.total <= 16 && Math.random() < danger * junkBlindPenalty) {
-    return 'fold';
+
+  const pair = findSplitPairIndices(cards);
+  if (pair) {
+    const pv = cardPointValue(cards[pair[0]]?.rank);
+    if (pv === 11) return 'play';
+    if (difficulty === 'medium' && (pv === 8 || pv === 9)) return 'play';
+    if (round.level === 1 && score >= 3 && pv !== 10) return 'play';
   }
-  return 'play';
+
+  if (difficulty === 'medium') {
+    const danger = score >= 3 ? 0.52 : score >= 1 ? 0.30 : 0.12;
+    if (!ev.isSoft && ev.total >= stiffLow && ev.total <= stiffHigh && Math.random() < danger) {
+      return 'fold';
+    }
+    return 'play';
+  }
+
+  const knowledge = buildBotKnowledge(round, participant);
+  const curse = knowledge.curse;
+  const isStiff = !ev.isSoft && ev.total >= stiffLow && ev.total <= stiffHigh;
+
+  // Level 1 uses Absolute (=0 / =-1) resets: folding at +2 or higher locks in a bad score!
+  if (round.level === 1) {
+    if (!isStiff) return 'play';
+    if (score >= 2) return 'play';
+    if (score === 0) return ev.total >= (stiffLow + 2) ? 'fold' : 'play';
+    const tableStrong = knowledge.knownMaxNonBust >= strongTableCutoff || knowledge.knownBjCount > 0;
+    return (difficulty === 'pro' && tableStrong && ev.total >= (stiffLow + 1)) ? 'fold' : 'play';
+  }
+
+  // Levels 2 & 3 use Relative (+/-) scoring: avoid folding cheap 12/13 at 0 unless Pressed/Clubs/taxed (Junk-Blind costs ~0.45 EV next round)
+  if (!isStiff) {
+    if (round.level === 3 && curse?.suit === 'c' && ev.total === (goodCutoff - 1) && score >= 2 && !participant.pressed) {
+      return difficulty === 'pro' ? 'fold' : 'play';
+    }
+    return 'play';
+  }
+
+  const tableStrong = knowledge.knownMaxNonBust >= strongTableCutoff || knowledge.knownBjCount > 0;
+  const cardTax = round.level === 3
+    ? cards.reduce((acc, c) => acc + Math.max(0, curseCardPenalty(c, curse)), 0)
+    : 0;
+  const clubsPenalty = round.level === 3 && curse?.suit === 'c';
+
+  if (difficulty === 'pro') {
+    if (participant.pressed) return 'fold';
+    if (ev.total >= (stiffLow + 2)) {
+      if (score >= 1 || clubsPenalty || cardTax > 0 || tableStrong) return 'fold';
+      return !participant.isJunkBlind ? 'fold' : 'play';
+    }
+    // 12-13 (22-23 in T31): only fold if Clubs/taxed at >= 1 or heavy danger at >= 2
+    return (score >= 1 && (clubsPenalty || cardTax > 0)) || (score >= 2 && tableStrong) ? 'fold' : 'play';
+  }
+
+  // Hard: folds high unrescuable stiffs conservatively when non-negative
+  let foldScore = 0;
+  if (ev.total >= (stiffLow + 2) && ev.total <= stiffHigh) foldScore += 2;
+  if (participant.pressed) foldScore += 2;
+  if (score >= 1) foldScore += 1;
+  if (tableStrong) foldScore += 1;
+  if (clubsPenalty) foldScore += 1;
+  if (cardTax > 0) foldScore += 1;
+  if (participant.isJunkBlind) foldScore -= 1;
+  return foldScore >= 4 ? 'fold' : 'play';
 }
 
 export function decideBotDealerUpcard(participant, difficulty = 'medium') {
-  const cards = participant.hands[0].cards;
-  const v0 = cardPointValue(cards[0].rank);
-  const v1 = cardPointValue(cards[1].rank);
-  if (difficulty === 'easy') return Math.random() < 0.5 ? 0 : 1;
-  return v0 >= v1 ? 0 : 1;
+  const cards = participant.hands[0].cards || [];
+  if (cards.length <= 1) return 0;
+  if (difficulty === 'easy') return Math.floor(Math.random() * cards.length);
+
+  let bestIdx = 0;
+  let bestScore = -1;
+  cards.forEach((c, idx) => {
+    const v = cardPointValue(c.rank);
+    const rankScore = (difficulty === 'hard' || difficulty === 'pro')
+      ? (v === 11 ? 15 : v)
+      : v;
+    if (rankScore > bestScore) {
+      bestScore = rankScore;
+      bestIdx = idx;
+    }
+  });
+  return bestIdx;
 }
 
 export const decideBotUpcardChoice = decideBotDealerUpcard;
 
+export function decideBotPressAction(round, participant, difficulty = 'medium') {
+  if (!canPressParticipant(round, participant).ok) return false;
+  const firstCard = participant.hands?.[0]?.cards?.[0];
+  if (!firstCard) return false;
+  const val = cardPointValue(firstCard.rank);
+  const curse = describeCurse(round.curseCard);
+  const score = participant.scoreBefore ?? 0;
+  const t31 = isT31Variant(round);
+
+  if (difficulty === 'easy') {
+    return (val >= 10 && Math.random() < 0.28) || (val <= 8 && Math.random() < 0.16);
+  }
+
+  const cardPenalty = curseCardPenalty(firstCard, curse);
+  const cardBonus = cardPenalty < 0;
+  const cardCursed = cardPenalty > 0;
+  const lateRead = seatGetsTwoJunkCards(round, participant);
+
+  // Medium: naive intuition (presses A and 10 on late/bonus spots, though pressing 10 is -EV)
+  if (difficulty === 'medium') {
+    if (score >= 4 || cardCursed) return false;
+    if (val === 11) return true;
+    if (val === 10 && (lateRead || cardBonus)) return true;
+    return false;
+  }
+
+  if (cardCursed) return false;
+
+  // Hard: Presses non-cursed Card 1 = Ace across all Curses (misses T31 Hearts/Spades Ace exception)
+  if (difficulty === 'hard') {
+    if (score >= 4) return false;
+    return val === 11;
+  }
+
+  // Pro: Exact Card-1 Press EV + HFS protection
+  // Normal Level 3: Card 1 = Ace (stop before HFS spikes unless 2-card Junk read)
+  // Torture 31 Level 3: Card 1 = Ace ONLY under Clubs or Diamonds (Hearts/Spades on A lose EV in 3-card T31)
+  if (score >= (lateRead ? 4 : 3)) return false;
+  if (val !== 11) return false;
+  if (t31) {
+    return curse?.suit === 'c' || (curse?.suit === 'd' && score <= 1);
+  }
+  return true;
+}
+
 export function decideBotJunkAction(round, participant, difficulty = 'medium') {
+  const t31 = isT31Variant(round);
   const cards = participant.hands[0].cards;
-  const ev = evaluateHand(cards, false, round.level);
+  const ev = evaluateHand(cards, false, round.level, round.variant);
   if (ev.isBlackjack) return { action: 'pass' };
 
-  const currentRank = handStrengthRank(cards, round.level);
-  const junkList = round.level === 2
+  const knowledge = buildBotKnowledge(round, participant);
+  const curse = knowledge.curse;
+  const currentRank = handStrengthRank(cards, round.level, curse, round.variant);
+  const junkList = round.level >= 2
     ? (round.junkCards || [])
     : (round.junkCard ? [round.junkCard] : []);
+  const slotCount = cards.length;
+  const stiffLow = t31 ? 22 : 12;
+  const stiffHigh = t31 ? 26 : 16;
 
   // Junk-Blind bots cannot inspect Junk Cards: either fold (if eligible & weak) or swap/pass blind
   if (participant.isJunkBlind) {
@@ -1593,28 +2437,32 @@ export function decideBotJunkAction(round, participant, difficulty = 'medium') {
       return { action: 'fold' };
     }
     if (difficulty === 'easy' && Math.random() < 0.25) {
-      return { action: 'swap', slotIndex: Math.random() < 0.5 ? 0 : 1, junkIndex: 0 };
+      return { action: 'swap', slotIndex: Math.floor(Math.random() * slotCount), junkIndex: 0 };
     }
-    if (currentRank < 15 && Math.random() < 0.45) {
-      return {
-        action: 'swap',
-        slotIndex: cardPointValue(cards[0].rank) <= cardPointValue(cards[1].rank) ? 0 : 1,
-        junkIndex: 0,
-      };
+    if (difficulty === 'pro' && !ev.isSoft && ev.total >= stiffLow && ev.total <= stiffHigh) {
+      let dumpSlot = 0;
+      let worstMetric = -999;
+      for (let s = 0; s < slotCount; s++) {
+        const m = curseCardPenalty(cards[s], curse) * 20 - cardPointValue(cards[s].rank);
+        if (m > worstMetric) {
+          worstMetric = m;
+          dumpSlot = s;
+        }
+      }
+      return { action: 'swap', slotIndex: dumpSlot, junkIndex: 0 };
     }
     return { action: 'pass' };
   }
 
-  // In Level 2, if 2 junk cards remain and bot hasn't inspected yet, pick 1 to inspect first
+  // In Level 2 & 3, 1-card viewers inspect 1 Junk Card first
   const inspectedList = Array.isArray(round.inspectedJunkIndices) ? round.inspectedJunkIndices : [];
-  if (round.level === 2 && inspectedList.length === 0 && junkList.length >= 2) {
+  if (round.level >= 2 && inspectedList.length === 0 && junkList.length >= 2) {
     const pick = Math.random() < 0.5 ? 1 : 0;
     return { action: 'inspect', junkIndex: pick };
   }
 
-  // Evaluate best swap using currently inspected junk card(s)
-  const margin = difficulty === 'easy' ? 12 : difficulty === 'medium' ? 5 : 1;
-  const availableIndices = round.level === 2
+  const margin = difficulty === 'easy' ? 14 : difficulty === 'medium' ? 5 : 1;
+  const availableIndices = round.level >= 2
     ? (inspectedList.length > 0 ? inspectedList : [0])
     : [0];
 
@@ -1625,29 +2473,58 @@ export function decideBotJunkAction(round, participant, difficulty = 'medium') {
   for (const jIdx of availableIndices) {
     const jc = junkList[jIdx];
     if (!jc) continue;
-    const g0 = handStrengthRank([jc, cards[1]], round.level) - currentRank;
-    const g1 = handStrengthRank([cards[0], jc], round.level) - currentRank;
-    if (g0 > bestSwapGain) {
-      bestSwapGain = g0;
-      bestSlot = 0;
-      bestJunkIdx = jIdx;
-    }
-    if (g1 > bestSwapGain) {
-      bestSwapGain = g1;
-      bestSlot = 1;
-      bestJunkIdx = jIdx;
+    for (let slot = 0; slot < slotCount; slot++) {
+      const newHand = cards.map((c, idx) => (idx === slot ? jc : c));
+      const passedCard = cards[slot];
+      const newRank = handStrengthRank(newHand, round.level, curse, round.variant);
+      let gain = newRank - currentRank;
+
+      // Downstream Ace denial (Pro avoids passing an Ace to waiting opponents unless making 19+)
+      if (difficulty === 'pro' && knowledge.remainingAfterActorInJunk > 0) {
+        const passedVal = cardPointValue(passedCard.rank);
+        const makesStrong = newRank >= 80;
+        if (!makesStrong && passedVal === 11) {
+          gain -= 10 + knowledge.remainingAfterActorInJunk;
+        }
+      }
+
+      if (gain > bestSwapGain) {
+        bestSwapGain = gain;
+        bestSlot = slot;
+        bestJunkIdx = jIdx;
+      }
     }
   }
 
-  // Switch both if both junk cards are inspected (2-card viewers)
-  if (round.level === 2 && junkList.length >= 2 && inspectedList.length >= 2 && difficulty !== 'easy') {
-    const bothRank = handStrengthRank([junkList[0], junkList[1]], round.level);
-    if (bothRank >= 75 && bothRank > currentRank + 10) {
-      return { action: 'swap_both' };
+  // Switch both if both junk cards are inspected (Pro 2-card viewers exploit optimal 2-card combos)
+  if (round.level >= 2 && junkList.length >= 2 && inspectedList.length >= 2 && difficulty === 'pro') {
+    const pairs = slotCount === 3 ? [[0, 1], [0, 2], [1, 2]] : [[0, 1]];
+    let bestBothNet = -999;
+    let bestPair = pairs[0];
+    for (const pair of pairs) {
+      const candidateHand = cards.map((c, idx) => {
+        if (idx === pair[0]) return junkList[0];
+        if (idx === pair[1]) return junkList[1];
+        return c;
+      });
+      const rank = handStrengthRank(candidateHand, round.level, curse, round.variant);
+      let pen = 0;
+      const outgoing = [cards[pair[0]], cards[pair[1]]];
+      if (outgoing.some((c) => cardPointValue(c.rank) === 11) && rank < 90 && knowledge.remainingAfterActorInJunk > 0) {
+        pen = 10;
+      }
+      if (rank - pen > bestBothNet) {
+        bestBothNet = rank - pen;
+        bestPair = pair;
+      }
+    }
+    const bestSingleRank = currentRank + bestSwapGain;
+    if (bestBothNet > Math.max(currentRank + 4, bestSingleRank + 2)) {
+      return { action: 'swap_both', swapSlots: bestPair };
     }
   }
 
-  // Consider Fold after seeing the Junk Card if no swap improves a bad hand
+  // Consider Fold after seeing the Junk Card if no swap rescues a bad hand
   if (bestSwapGain < margin && decideBotFoldAction(round, participant, difficulty) === 'fold') {
     return { action: 'fold' };
   }
@@ -1656,7 +2533,7 @@ export function decideBotJunkAction(round, participant, difficulty = 'medium') {
     if (Math.random() < 0.35) {
       return {
         action: 'swap',
-        slotIndex: Math.random() < 0.5 ? 0 : 1,
+        slotIndex: Math.floor(Math.random() * slotCount),
         junkIndex: availableIndices[0] ?? 0,
       };
     }
@@ -1666,134 +2543,324 @@ export function decideBotJunkAction(round, participant, difficulty = 'medium') {
   if (bestSwapGain >= margin) {
     return { action: 'swap', slotIndex: bestSlot, junkIndex: bestJunkIdx };
   }
+
+  // Pro Touch-Move: 1-card viewers stuck with a terrible stiff risk swapping lowest/cursed card into uninspected Junk
+  if (
+    round.level >= 2 &&
+    difficulty === 'pro' &&
+    inspectedList.length === 1 &&
+    junkList.length >= 2 &&
+    !ev.isSoft &&
+    ev.total >= stiffLow &&
+    ev.total <= stiffHigh
+  ) {
+    const uninspectedIdx = inspectedList[0] === 0 ? 1 : 0;
+    let dumpSlot = 0;
+    let worstMetric = -999;
+    for (let s = 0; s < slotCount; s++) {
+      const m = curseCardPenalty(cards[s], curse) * 20 - cardPointValue(cards[s].rank);
+      if (m > worstMetric) {
+        worstMetric = m;
+        dumpSlot = s;
+      }
+    }
+    return { action: 'swap', slotIndex: dumpSlot, junkIndex: uninspectedIdx };
+  }
+
   return { action: 'pass' };
 }
 
 export function decideBotPlayAction(round, participant, difficulty = 'medium') {
+  const t31 = isT31Variant(round);
+  const target = t31 ? 31 : 21;
   const h = participant.hands[participant.activeHandIndex];
   if (!h) return 'stand';
-  const ev = evaluateHand(h.cards, h.isSplit, round.level);
-  if (ev.isBust || ev.total >= 21) return 'stand';
+  const ev = evaluateHand(h.cards, h.isSplit, round.level, round.variant);
+  if (ev.isBust || ev.total >= target) return 'stand';
 
-  // Split logic (Levels 1 & 2)
-  if (canSplitHand(participant, round.level)) {
-    const pairVal = cardPointValue(h.cards[0].rank);
-    if (difficulty === 'easy') {
-      if (Math.random() < 0.45) return 'split';
-    } else if (difficulty === 'medium') {
-      if (pairVal === 11 || pairVal === 8 || pairVal === 9 || pairVal === 7) return 'split';
-    } else {
-      if (pairVal === 11 || pairVal === 8 || pairVal === 9 || pairVal === 7 || pairVal === 6) return 'split';
-      if (pairVal === 2 || pairVal === 3) return 'split';
-    }
-  }
+  const knowledge = buildBotKnowledge(round, participant);
+  const upVal = knowledge.dealerUpVal;
+  const score = participant.scoreBefore ?? 0;
+  const curse = knowledge.curse;
 
-  const dealer = round.participants.find((p) => p.isDealer);
-  const dealerUp = dealer?.hands[0]?.cards.find((c) => c.faceUp);
-  const upVal = dealerUp ? cardPointValue(dealerUp.rank) : 7;
-
-  // Double Down logic (Level 2)
-  if (canDoubleDown(participant, round.level)) {
-    if (difficulty === 'easy') {
-      if ((ev.total === 10 || ev.total === 11) && Math.random() < 0.5) return 'double';
-    } else if (!ev.isSoft) {
-      if (ev.total === 11) return 'double';
-      if (ev.total === 10 && upVal <= 9) return 'double';
-      if (ev.total === 9 && upVal >= 3 && upVal <= 6 && difficulty !== 'medium') return 'double';
-    } else if (difficulty === 'pro' && ev.total >= 16 && ev.total <= 18 && upVal >= 4 && upVal <= 6) {
-      return 'double';
-    }
-  }
-
+  // 1. Easy: loose thresholds, random splits, bad doubles/triples
   if (difficulty === 'easy') {
-    if (ev.total <= 13) return 'hit';
-    if (ev.total >= 18) return 'stand';
-    return Math.random() < 0.45 ? 'hit' : 'stand';
+    if (canSplitHand(participant, round.level, round.variant) && Math.random() < 0.45) return 'split';
+    if (t31) {
+      if (canDoubleDown(participant, round.level, round.variant) && ev.total >= 19 && ev.total <= 22 && Math.random() < 0.40) {
+        return 'double';
+      }
+      if (canTripleDown(participant, round.level, round.variant) && ev.total >= 13 && ev.total <= 16 && Math.random() < 0.35) {
+        return 'triple';
+      }
+    } else {
+      if (canDoubleDown(participant, round.level, round.variant) && ev.total <= 11 && Math.random() < 0.45) {
+        return 'double';
+      }
+    }
+    if (ev.total <= (t31 ? 22 : 12)) return Math.random() < 0.72 ? 'hit' : 'stand';
+    if (ev.total >= (t31 ? 29 : 19)) return 'stand';
+    return Math.random() < 0.46 ? 'hit' : 'stand';
   }
+
+  // 2. Medium: Casino intuition (splits 8-8/9-9/7-7, doubles 10/11, over-stands stiffs vs 7, hits Soft 17/18)
+  const baseStandThreshold = t31 ? 27 : 17;
+  const softAggroTotal = t31 ? 28 : 18;
+  const goodTotal = t31 ? 29 : 19;
 
   if (difficulty === 'medium') {
-    if (ev.isSoft) return ev.total <= 17 ? 'hit' : 'stand';
-    if (ev.total <= 11) return 'hit';
-    if (ev.total >= 17) return 'stand';
-    return upVal >= 7 ? 'hit' : 'stand';
-  }
-
-  if (round.level >= 1 && difficulty === 'pro') {
-    const visibleTotals = round.participants
-      .filter((p) => p.seat !== participant.seat)
-      .flatMap((p) => p.hands)
-      .filter((oh) => oh.cards.every((c) => c.faceUp))
-      .map((oh) => evaluateHand(oh.cards, oh.isSplit, round.level))
-      .filter((oev) => !oev.isBust)
-      .map((oev) => oev.total);
-    const highestVisible = visibleTotals.length ? Math.max(...visibleTotals) : 0;
-    if (ev.total >= 18 && highestVisible <= ev.total) return 'stand';
-    if (highestVisible >= 19 && ev.total < 18 && !ev.isSoft && ev.total <= 16) return 'hit';
-  }
-
-  if (ev.isSoft) {
-    if (ev.total <= 17) return 'hit';
-    if (ev.total === 18 && upVal >= 9) return 'hit';
+    if (canSplitHand(participant, round.level, round.variant)) {
+      const pair = findSplitPairIndices(h.cards);
+      const pv = pair ? cardPointValue(h.cards[pair[0]].rank) : cardPointValue(h.cards[0].rank);
+      if (!(t31 && ev.total >= 29)) {
+        if (pv === 11 || pv === 8 || pv === 9 || pv === 7) return 'split';
+      }
+    }
+    if (!t31 && canDoubleDown(participant, round.level, 'normal') && !ev.isSoft) {
+      if (ev.total === 11 || (ev.total === 10 && upVal <= 9)) return 'double';
+    }
+    if (ev.isSoft) {
+      if (ev.total <= baseStandThreshold) return 'hit';
+      if (ev.total === softAggroTotal && !knowledge.dealerWeakUp) return 'hit';
+      return 'stand';
+    }
+    if (ev.total <= (t31 ? 21 : 11)) return 'hit';
+    const medWeakDealer = knowledge.dealerWeakUp || (!t31 && (upVal === 7 || upVal === 8)) || (t31 && knowledge.dealerVisTotal >= 17 && knowledge.dealerVisTotal <= 18);
+    if (ev.total >= (t31 ? 22 : 12) && ev.total < baseStandThreshold) return medWeakDealer ? 'stand' : 'hit';
     return 'stand';
   }
-  if (ev.total <= 11) return 'hit';
-  if (ev.total === 12) return (upVal >= 4 && upVal <= 6) ? 'stand' : 'hit';
-  if (ev.total >= 13 && ev.total <= 16) return upVal >= 7 ? 'hit' : 'stand';
-  return 'stand';
+
+  // 3. Hard & Pro: Solved Torture Blackjack Strategy
+  if (canSplitHand(participant, round.level, round.variant)) {
+    const pair = findSplitPairIndices(h.cards);
+    const pv = pair ? cardPointValue(h.cards[pair[0]].rank) : cardPointValue(h.cards[0].rank);
+    const avoidSplittingMadeT31 = t31 && ev.total >= 29;
+    if (!avoidSplittingMadeT31) {
+      if (round.level === 1) {
+        // Level 1: Never split at <= -2; at 0..+2 split only A-A; at >= +3 split all except 10-10
+        if (score >= 3 && pv !== 10) return 'split';
+        if (score >= 0 && pv === 11) return 'split';
+      } else {
+        // Level 2 & 3: Relative (+/-) scoring — split ONLY A-A (or A-A-A in T31)
+        if (pv === 11) return 'split';
+      }
+    }
+  }
+
+  // Level 0: Survival DP Strategy
+  // Pro: 100% Exact S17/S27 DP (Hit all 12/22, Hit 13/23 vs 2-3/12-13, Stand Soft 17/27 vs 7/17, Stand Soft 18/28 vs A/21)
+  // Hard: Standard casino S17/S27 chart (stands 12 vs 4-6 & 13 vs 2-3, hits Soft 17 vs 7 & Soft 18 vs A)
+  if (round.level === 0) {
+    if (ev.isSoft) {
+      if (ev.total < baseStandThreshold) return 'hit';
+      if (ev.total === baseStandThreshold) {
+        if (difficulty === 'hard') return 'hit';
+        if (t31) {
+          return (knowledge.dealerVisTotal === 17 && !knowledge.dealerWeakUp) ? 'stand' : 'hit';
+        }
+        return upVal === 7 ? 'stand' : 'hit';
+      }
+      if (ev.total === softAggroTotal) {
+        if (t31) {
+          return difficulty === 'hard'
+            ? (knowledge.dealerVisTotal >= 18 || knowledge.dealerVisTotal === 11 ? 'hit' : 'stand')
+            : ((knowledge.dealerVisTotal === 19 || knowledge.dealerVisTotal === 20) ? 'hit' : 'stand');
+        }
+        if (difficulty === 'hard') return (upVal === 9 || upVal === 10 || upVal === 11) ? 'hit' : 'stand';
+        return (upVal === 9 || upVal === 10) ? 'hit' : 'stand';
+      }
+      return 'stand';
+    }
+    if (ev.total <= (t31 ? 22 : 12)) {
+      if (difficulty === 'hard') {
+        if (t31 && ev.total === 22 && knowledge.dealerWeakUp) return 'stand';
+        if (!t31 && ev.total === 12 && upVal >= 4 && upVal <= 6) return 'stand';
+      }
+      return 'hit';
+    }
+    if (ev.total === (t31 ? 23 : 13)) {
+      if (t31) {
+        if (difficulty === 'hard') return knowledge.dealerWeakUp ? 'stand' : 'hit';
+        return (knowledge.dealerVisTotal >= 14 && knowledge.dealerVisTotal <= 16 && knowledge.dealerWeakUp) ? 'stand' : 'hit';
+      }
+      if (difficulty === 'hard') return upVal <= 6 ? 'stand' : 'hit';
+      return (upVal >= 4 && upVal <= 6) ? 'stand' : 'hit';
+    }
+    if (ev.total >= (t31 ? 24 : 14) && ev.total < baseStandThreshold) {
+      return knowledge.dealerWeakUp ? 'stand' : 'hit';
+    }
+    return 'stand';
+  }
+
+  // Levels 1-3: Solved Table-Wide Strategy
+  const highestKnown = knowledge.knownMaxNonBust;
+  const weakestKnown = knowledge.knownMinNonBust;
+  const clubsPushCostly = round.level === 3 && curse?.suit === 'c';
+  const diamondRisk = round.level === 3 && curse?.suit === 'd';
+  const saferBottomExists = weakestKnown > 0 && weakestKnown < ev.total;
+
+  if (ev.isSoft) {
+    if (ev.total <= baseStandThreshold) return 'hit';
+    if (ev.total === softAggroTotal) {
+      if (difficulty === 'pro') {
+        if (highestKnown >= goodTotal || !knowledge.dealerWeakUp || knowledge.activeOppNotActedCount > 0) {
+          if (round.level === 1 || !saferBottomExists || knowledge.activeOppNotActedCount > 0) return 'hit';
+        }
+        return 'stand';
+      }
+      if (highestKnown >= goodTotal || !knowledge.dealerWeakUp) return 'hit';
+      return 'stand';
+    }
+    return 'stand';
+  }
+
+  if (ev.total <= (t31 ? 21 : 11)) return 'hit';
+
+  // Hard 17 (27 in T31) & Hard 18 (28 in T31):
+  if (ev.total === baseStandThreshold) {
+    if (round.level === 1) {
+      if (difficulty === 'pro' && saferBottomExists && knowledge.activeOppNotActedCount === 0 && (highestKnown <= baseStandThreshold || score < 0)) {
+        return 'stand';
+      }
+      return 'hit';
+    }
+    if (difficulty === 'pro') {
+      if (score <= STANDARD_FLOOR_L2) return 'stand';
+      if (saferBottomExists && !clubsPushCostly && knowledge.activeOppNotActedCount === 0 && (score < 0 || highestKnown <= softAggroTotal)) {
+        return 'stand';
+      }
+      if (diamondRisk && saferBottomExists && knowledge.activeOppNotActedCount === 0) return 'stand';
+    }
+    return 'hit';
+  }
+
+  if (ev.total === softAggroTotal) {
+    // Level 1: Hit 18 (28) ONLY at <= -2 (where Bust +1 -> -1 beats Push =0); Stand at >= 0
+    if (round.level === 1) {
+      return score <= -2 ? 'hit' : 'stand';
+    }
+    // Level 2 & 3: Always Stand Hard 18 (28 in T31)
+    return 'stand';
+  }
+
+  if (ev.total >= goodTotal) return 'stand';
+
+  // Hard stiff hands (12-16 or 22-26)
+  if (ev.total === (t31 ? 22 : 12)) {
+    if (difficulty === 'pro' && saferBottomExists && knowledge.dealerWeakUp && !clubsPushCostly && knowledge.activeOppNotActedCount === 0 && highestKnown < baseStandThreshold) {
+      return 'stand';
+    }
+    return 'hit';
+  }
+
+  if (difficulty === 'pro') {
+    if (saferBottomExists && knowledge.dealerWeakUp && !clubsPushCostly && knowledge.activeOppNotActedCount === 0) {
+      return 'stand';
+    }
+    if (diamondRisk && ev.total >= (baseStandThreshold - 2) && saferBottomExists && upVal <= 7 && knowledge.activeOppNotActedCount === 0) {
+      return 'stand';
+    }
+    if (saferBottomExists && knowledge.dealerWeakUp && !clubsPushCostly && score < 0) {
+      return 'stand';
+    }
+    return 'hit';
+  }
+
+  // Hard: simple dealer-weakness check at negative score
+  return knowledge.dealerWeakUp && score < 0 ? 'stand' : 'hit';
 }
 
 export function decideBotDealerAction(round, dealer, difficulty = 'medium') {
+  const t31 = isT31Variant(round);
+  const target = t31 ? 31 : 21;
+  const baseBench = t31 ? 27 : 17;
+  const softAggro = t31 ? 28 : 18;
+  const goodTotal = t31 ? 29 : 19;
+
   if (round.level < 2) {
-    return dealerMustHit(dealer.hands[0].cards, round.level) ? 'hit' : 'stand';
+    return dealerMustHit(dealer.hands[0].cards, round.level, round.variant) ? 'hit' : 'stand';
   }
   const h = dealer.hands[dealer.activeHandIndex];
   if (!h || h.status !== 'active') return 'stand';
-  const ev = evaluateHand(h.cards, h.isSplit, 2);
-  if (ev.isBust || ev.total >= 21) return 'stand';
+  const ev = evaluateHand(h.cards, h.isSplit, round.level, round.variant);
+  if (ev.isBust || ev.total >= target) return 'stand';
 
-  // Level 2 Dealer free play: evaluate public/visible info fairly (excluding folded players)
-  const playerHands = round.participants
+  if (difficulty === 'easy') {
+    return ev.total < baseBench ? 'hit' : 'stand';
+  }
+
+  const knowledge = buildBotKnowledge(round, dealer);
+  const stats = handHitStats(h.cards, knowledge, h.isSplit, round.level, round.variant);
+  const score = dealer.scoreBefore ?? 0;
+
+  // Case A: Every non-folded player already busted -> Dealer ALWAYS wins by standing on ANY total
+  if (knowledge.activeOppHandCount === 0) {
+    return difficulty === 'pro' ? 'stand' : (ev.total < baseBench ? 'hit' : 'stand');
+  }
+
+  // Medium: Naive Free-Play Dealer (splits 8-8/9-9/A-A, doubles 10/11, otherwise plays S17/S27)
+  if (difficulty === 'medium') {
+    if (canSplitHand(dealer, round.level, round.variant)) {
+      const pair = findSplitPairIndices(h.cards);
+      const pv = pair ? cardPointValue(h.cards[pair[0]].rank) : cardPointValue(h.cards[0].rank);
+      if (!(t31 && ev.total >= 29) && (pv === 11 || pv === 8 || pv === 9)) return 'split';
+    }
+    if (!t31 && canDoubleDown(dealer, round.level, 'normal') && !ev.isSoft && (ev.total === 11 || (ev.total === 10 && knowledge.tenShare >= 0.28))) {
+      return 'double';
+    }
+    if (ev.isSoft) return ev.total <= baseBench ? 'hit' : 'stand';
+    return ev.total < baseBench ? 'hit' : 'stand';
+  }
+
+  // Hard & Pro Solved Free-Play Dealer Strategy:
+  // 1. Split ONLY A-A (or A-A-A in T31); never over-split 8-8/9-9 or trap Double/Triple
+  if (canSplitHand(dealer, round.level, round.variant)) {
+    const pair = findSplitPairIndices(h.cards);
+    const pv = pair ? cardPointValue(h.cards[pair[0]].rank) : cardPointValue(h.cards[0].rank);
+    if (pv === 11) return 'split';
+  }
+
+  const allOppCardsVisible = round.participants
     .filter((p) => !p.isDealer && !p.folded)
-    .flatMap((p) => p.hands.map((ph) => {
-      if (ph.cards.every((c) => c.faceUp)) {
-        return { ...evaluateHand(ph.cards, ph.isSplit, 2), exact: true };
-      }
-      const vis = ph.cards.filter((c) => c.faceUp);
-      const visEval = evaluateHand(vis, ph.isSplit, 2);
-      const hiddenCount = ph.cards.length - vis.length;
-      const estimatedTotal = Math.min(21, visEval.total + hiddenCount * 8);
-      return { total: estimatedTotal, isBust: false, exact: false };
-    }));
-  const nonBustedPlayers = playerHands.filter((pe) => !pe.isBust);
-  const highestVisibleOrEst = nonBustedPlayers.length ? Math.max(...nonBustedPlayers.map((pe) => pe.total)) : 0;
-  const highestExact = nonBustedPlayers.filter((pe) => pe.exact).length
-    ? Math.max(...nonBustedPlayers.filter((pe) => pe.exact).map((pe) => pe.total))
-    : 0;
-  const anyPlayerBust = playerHands.some((pe) => pe.isBust);
+    .every((p) => p.hands.every((ph) => ph.cards.every((c) => c.faceUp)));
+  const highestExact = knowledge.knownMaxNonBust;
+  const noBjWinLive = !knowledge.anyStandardBust;
 
-  // Split once if holding A-A, 8-8, or 9-9 against strong table
-  if (canSplitHand(dealer, 2) && difficulty !== 'easy') {
-    const pv = cardPointValue(h.cards[0].rank);
-    if (pv === 11 || pv === 8 || (pv === 9 && highestVisibleOrEst >= 18)) return 'split';
-  }
-
-  // If beating/tying all visible players and no need to risk busting, stand smartly!
-  if (difficulty !== 'easy' && !anyPlayerBust && ev.total >= 18 && ev.total >= highestVisibleOrEst) {
+  // Pro reads 100% visible showdown state cleanly:
+  // - If D strictly beats OR ties highestExact -> D ALREADY wins (-2 Dealer No-BJ Win or -1 tied Win) at 0% bust risk -> Stand immediately!
+  if (difficulty === 'pro' && allOppCardsVisible && highestExact > 0 && ev.total >= highestExact) {
     return 'stand';
   }
-  if (difficulty === 'pro' && ev.total >= 13 && anyPlayerBust && nonBustedPlayers.length === 0) {
+  if (difficulty === 'hard' && allOppCardsVisible && ev.total >= baseBench && ev.total > highestExact) {
     return 'stand';
   }
-  const highestPlayer = Math.max(highestExact, highestVisibleOrEst);
 
-  // Double down on 10 or 11 if chasing high table total
-  if (canDoubleDown(dealer, 2) && !ev.isSoft && (ev.total === 11 || (ev.total === 10 && difficulty !== 'easy'))) {
-    return 'double';
+  if (ev.isSoft) {
+    if (ev.total <= baseBench) return 'hit';
+    if (ev.total === softAggro && highestExact >= goodTotal) return 'hit';
+    return 'stand';
   }
 
-  if (ev.isSoft) return ev.total <= 17 ? 'hit' : 'stand';
-  if (ev.total < 17) return 'hit';
-  if (difficulty === 'pro' && highestPlayer >= 19 && ev.total < highestPlayer && ev.total <= 17) return 'hit';
+  if (ev.total <= (t31 ? 21 : 11)) return 'hit';
+
+  if (ev.total >= (t31 ? 22 : 12) && ev.total < baseBench) {
+    if (difficulty === 'pro' && allOppCardsVisible && ev.total < highestExact) {
+      const saferBottom = knowledge.knownMinNonBust > 0 && knowledge.knownMinNonBust < ev.total;
+      if (saferBottom && !noBjWinLive && score < 0 && stats.bustProb >= 0.45) return 'stand';
+    }
+    return 'hit';
+  }
+
+  if (ev.total === baseBench) {
+    if (difficulty === 'pro') {
+      const saferBottom = knowledge.knownMinNonBust > 0 && knowledge.knownMinNonBust < ev.total;
+      if (score <= STANDARD_FLOOR_L2) return 'stand';
+      if (saferBottom && !noBjWinLive) return 'stand';
+      return ev.total < highestExact ? 'hit' : 'stand';
+    }
+    return ev.total < highestExact ? 'hit' : 'stand';
+  }
+
   return 'stand';
 }
 
@@ -1804,8 +2871,15 @@ export function computeFinalStandings(seats, level) {
       finalScore: level === 1 ? ((s.score || 0) + (s.fp || 0)) : (s.score || 0),
     }))
     .sort((a, b) => {
-      if (level === 2) {
-        // Level 2: FP first, then current score as tiebreaker (NO sum)
+      // Non-eliminated survivors always rank ahead of eliminated players; later elimination beats earlier
+      const aElim = Boolean(a.eliminated);
+      const bElim = Boolean(b.eliminated);
+      if (aElim !== bElim) return aElim ? 1 : -1;
+      if (aElim && bElim && (a.eliminatedRound || 0) !== (b.eliminatedRound || 0)) {
+        return (b.eliminatedRound || 0) - (a.eliminatedRound || 0);
+      }
+      if (level >= 2) {
+        // Level 2 & 3: FP first, then current score as tiebreaker (NO sum)
         const fpA = a.fp || 0;
         const fpB = b.fp || 0;
         if (fpA !== fpB) return fpA - fpB;
@@ -1827,7 +2901,7 @@ export function computeFinalStandings(seats, level) {
 
 /**
  * Evaluate whether a Bots Mode end condition has been reached after settling a round.
- * Supported types: 'rounds' | 'orbits' | 'forfeit_out' | 'fp_out' | 'none'
+ * Supported types: 'rounds' | 'orbits' | 'forfeit_out' | 'fp_out' | 'last_standing' | 'none'
  */
 export function evaluateEndCondition(endCondition, { roundNumber = 0, seats = [] } = {}) {
   if (!endCondition || !endCondition.type || endCondition.type === 'none') {
@@ -1881,6 +2955,21 @@ export function evaluateEndCondition(endCondition, { roundNumber = 0, seats = []
     return { reached: false, reason: null };
   }
 
+  if (endCondition.type === 'last_standing') {
+    const remaining = (seats || []).filter((s) => !s.eliminated);
+    if (remaining.length <= target) {
+      if (remaining.length === 0) {
+        return { reached: true, reason: 'All players eliminated' };
+      }
+      const names = remaining.map((s) => s.name).join(', ');
+      return {
+        reached: true,
+        reason: `${remaining.length} player${remaining.length === 1 ? '' : 's'} left (${names})`,
+      };
+    }
+    return { reached: false, reason: null };
+  }
+
   return { reached: false, reason: null };
 }
 
@@ -1891,5 +2980,123 @@ export function formatEndConditionLabel(endCondition, seatCount = 6) {
   if (endCondition.type === 'orbits') return `${target} Orbit${target === 1 ? '' : 's'} (${target * seatCount}r)`;
   if (endCondition.type === 'forfeit_out') return `${target} Forfeit${target === 1 ? '' : 's'}`;
   if (endCondition.type === 'fp_out') return `${target} FP`;
+  if (endCondition.type === 'last_standing') {
+    const elimVal = endCondition.eliminationValue ? Math.max(1, Math.floor(Number(endCondition.eliminationValue))) : null;
+    if (elimVal) {
+      const unit = endCondition.eliminationType === 'fp_out' ? ' FP' : 'F';
+      return `Last ${target} (${elimVal}${unit})`;
+    }
+    return `Last ${target}`;
+  }
   return 'No Limit';
+}
+
+/**
+ * Repair / migrate any resumed saved round so leaving mid-hand or resuming legacy saves never freezes.
+ */
+export function normalizeResumedRound(round, game) {
+  if (!round || !Array.isArray(round.participants) || round.participants.length === 0) {
+    if (!game?.seats?.length) return null;
+    return startRound({
+      seats: game.seats,
+      dealerSeat: game.dealerSeat ?? game.seats[0].seat,
+      roundNumber: game.roundNumber || 1,
+      level: game.level ?? 0,
+      variant: game.variant || 'normal',
+    });
+  }
+
+  const r = cloneRound(round);
+  const level = r.level ?? game?.level ?? 0;
+  r.level = level;
+  r.variant = r.variant || game?.variant || 'normal';
+
+  // Ensure every participant has valid boolean pressDone and valid activeHandIndex
+  r.participants.forEach((p) => {
+    if (p.pressDone === undefined) {
+      p.pressDone = level < 3 ? true : Boolean(p.pressed || p.junkDone || r.phase !== 'junk_chain');
+    }
+    if (!Array.isArray(p.hands)) p.hands = [];
+    if (p.activeHandIndex === undefined || p.activeHandIndex < 0 || p.activeHandIndex >= p.hands.length) {
+      const idx = p.hands.findIndex((h) => h.status === 'active');
+      p.activeHandIndex = idx >= 0 ? idx : 0;
+    }
+  });
+
+  // Migrate legacy Level 3 'pre_round' phase into per-seat 'junk_chain'
+  if (r.phase === 'pre_round') {
+    r.phase = 'junk_chain';
+    const firstValid = r.participants.findIndex((p) => !p.folded && (!p.junkDone || actorNeedsUpcardChoice(r, p)));
+    r.junkTurnIndex = firstValid >= 0 ? firstValid : 0;
+  }
+
+  if (r.phase === 'junk_chain') {
+    const actor = r.participants[r.junkTurnIndex];
+    if (!actor || actor.folded || (level >= 2 && actor.junkDone && !actorNeedsUpcardChoice(r, actor))) {
+      const nextIdx = r.participants.findIndex(
+        (p, idx) => idx >= Math.max(0, r.junkTurnIndex || 0) && !p.folded && (!(level >= 2 && p.junkDone) || actorNeedsUpcardChoice(r, p))
+      );
+      if (nextIdx >= 0) {
+        r.junkTurnIndex = nextIdx;
+      } else {
+        return finishJunkChain(r);
+      }
+    }
+    return r;
+  }
+
+  if (r.phase === 'player_turns') {
+    const cur = r.participants[r.turnIndex];
+    if (!cur || cur.isDealer || cur.folded || !cur.hands.some((h) => h.status === 'active')) {
+      const nextIdx = r.participants.findIndex(
+        (p, idx) => idx > Math.max(-1, r.turnIndex ?? -1) && !p.isDealer && !p.folded && p.hands.some((h) => h.status === 'active')
+      );
+      if (nextIdx >= 0) {
+        r.turnIndex = nextIdx;
+        const firstH = r.participants[nextIdx].hands.findIndex((h) => h.status === 'active');
+        r.participants[nextIdx].activeHandIndex = firstH >= 0 ? firstH : 0;
+        return r;
+      }
+      // Transition to dealer_turn
+      const dealerIdx = r.participants.findIndex((p) => p.isDealer);
+      if (dealerIdx >= 0) {
+        const d = r.participants[dealerIdx];
+        d.hands.forEach((h) => {
+          h.cards = h.cards.map((c) => ({ ...c, faceUp: true }));
+        });
+        const firstDH = d.hands.findIndex((h) => h.status === 'active');
+        d.activeHandIndex = firstDH >= 0 ? firstDH : 0;
+      }
+      r.phase = 'dealer_turn';
+      r.turnIndex = dealerIdx;
+      return r;
+    }
+    const curH = cur.hands[cur.activeHandIndex];
+    if (!curH || curH.status !== 'active') {
+      const firstH = cur.hands.findIndex((h) => h.status === 'active');
+      cur.activeHandIndex = firstH >= 0 ? firstH : 0;
+    }
+    return r;
+  }
+
+  if (r.phase === 'dealer_turn') {
+    if (r.turnIndex === -1) return r;
+    const d = r.participants[r.turnIndex];
+    if (!d || !d.isDealer) {
+      const dealerIdx = r.participants.findIndex((p) => p.isDealer);
+      r.turnIndex = dealerIdx >= 0 ? dealerIdx : -1;
+    }
+    const dealer = r.participants[r.turnIndex];
+    if (dealer) {
+      const activeH = dealer.hands.findIndex((h) => h.status === 'active');
+      if (activeH >= 0) {
+        dealer.activeHandIndex = activeH;
+      } else {
+        r.turnIndex = -1;
+      }
+    }
+    return r;
+  }
+
+  return r;
 }

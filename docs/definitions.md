@@ -16,11 +16,11 @@ This page defines every official term used across Torture Blackjack rules, gamep
 | **Participant** | Anyone actively playing in the current round (both Players and the Dealer). |
 | **Player** | Any Participant at the table other than the current Dealer. |
 | **The Table** | All Participants combined. |
-| **Blackjack** | A 2-card total of `21` made from an Ace and a 10-value card (`10`, `J`, `Q`, or `K`). In **Level 1** and **Level 2**, a 2-card `21` formed immediately after splitting also counts as a Blackjack for scoring. A `21` made with 3 or more cards is **never** a Blackjack. **Blackjack strictly beats a non-Blackjack `21`.** |
-| **Bust** | Any hand whose total exceeds `21`. |
+| **Blackjack** | A 2-card total of `21` made from an Ace and a 10-value card (`10`, `J`, `Q`, or `K`)—or in **Torture 31**, a 3-card total of `31` made from an Ace and **any two 10-value cards** (`10`, `J`, `Q`, or `K`, written **`A-10-10`**). In **Levels 2–3**, a natural-length `21` / `31` (`A-10-10` in Torture 31) formed immediately after splitting also counts as a Blackjack for scoring. Any non-Blackjack `21` / `31` (including `A-A-9` and `4+`-card `31`s in Torture 31) strictly **loses to Blackjack**. |
+| **Bust** | Any hand whose total exceeds `21` *(or `31` in Torture 31)*. |
 | **Upcard** | An initial hole card flipped face up so the rest of the table can see it. |
-| **Junk Card(s)** | Face-down card(s) passed clockwise around the table during the **Junk Chain** before Hit/Stand play begins (`1` card in Level 1; `2` cards `A` and `B` in Level 2). |
-| **Fold** | Exiting the round at the start of your Junk turn (before swapping) for `0` score change, revealing no cards and passing the Junk Card(s) unchanged. Triggers **Junk-Blind** next round. |
+| **Junk Card(s)** | Face-down card(s) passed clockwise around the table during the **Junk Chain** before Hit/Stand play begins (`1` card in Level 1; `2` cards `A` and `B` in Levels 2–3). |
+| **Fold** | Exiting the round at the start of your Junk turn (before swapping) for `0` score change, revealing no cards, voiding Press, and passing the Junk Card(s) unchanged. Triggers **Junk-Blind** next round. |
 | **Junk-Blind** | A one-round status applied to a Player who folded the previous round. They must take their Junk turn without inspecting any Junk Card (they may still Fold again, Swap blind, or Pass blind). Clears after one Junk turn and never applies to the Dealer. |
 
 ---
@@ -31,12 +31,13 @@ This page defines every official term used across Torture Blackjack rules, gamep
 | :--- | :--- |
 | **Absolute Score (`=`)** | An operator prefixed with `=` (such as `=-1`, `=-4`, or `=-5`) that **overwrites** your previous score directly to establish the round's Base Score. |
 | **Relative Score (`+/-`)** | An operator without `=` (such as `+0`, `-2`, `+1`, `+2`) that **adds to or subtracts from** your round's Base Score. |
-| **Forfeit** | A table-assigned punishment triggered after arming at a forfeit threshold and resetting to `0` or lower—or immediately upon reaching **HFS** in Level 2. |
+| **Forfeit** | A table-assigned punishment triggered after arming at a forfeit threshold and resetting to `0` or lower—or immediately upon reaching **HFS** in Levels 2–3. |
 | **Lowest Forfeit Score (LFS)** | The lowest positive score threshold that **arms** a Forfeit. |
-| **Highest Forfeit Score (HFS)** | The highest (last) Forfeit threshold at the table in Level 2. Reaching `HFS` immediately triggers the **Highest Forfeit (HF)**, resets your score to `0`, clears armed status, and awards cumulative `FP`. |
-| **Forfeit Points (FP)** | Cumulative penalty points awarded each time a Participant triggers a Forfeit: `1 FP` for the 1st forfeit, `2 FP` for the 2nd, `3 FP` for the 3rd, `4 FP` for the 4th, etc. (for example, after three forfeits you have `1 + 2 + 3 = 6 FP`). |
-| **Standard Floor (Negative Limit)** | The negative score limit (`-3` in Level 2) restricting how deep into negative points a Participant can drop without a **Breakthrough**. It is a cap on how negative you may go, **not** a protective minimum. |
-| **Breakthrough** | A rare Level 2 achievement (**Two Blackjacks `=-4`**, **True Sweep `=-5`**, **Apex `=-7`**, or **God `=-8`**) that unlocks a deeper **Temporary Floor** equal to the negative score reached until the Participant's score rises back to or above `-3`. |
+| **Highest Forfeit Score (HFS)** | The highest (last) Forfeit threshold at the table in Levels 2–3. Reaching `HFS` immediately triggers the **Highest Forfeit (HF)**, resets your score to `0`, clears armed status, and awards cumulative `FP`. |
+| **Forfeit Points (FP)** | Cumulative sum of `FP` values from all forfeits you have performed. Each assigned forfeit tier awards its tier value (`Forfeit 1 = +1 FP`, `Forfeit 2 = +2 FP`, `Forfeit 3 = +3 FP`, etc.)—for example, with thresholds at `3, 5, 8`, peaking at `7` before recovering to `<= 0` performs Forfeit 2 (`5`) for `+2 FP`, whereas peaking at `4` performs Forfeit 1 (`3`) for `+1 FP`. |
+| **Standard Floor (Negative Limit)** | The negative score limit (`-3` in Levels 2–3) restricting how deep into negative points a Participant can drop without a **Breakthrough**. It is a cap on how negative you may go, **not** a protective minimum. |
+| **Breakthrough** | A rare Level 2–3 achievement (**Two+ Blackjacks `=-4`**, **True Sweep `=-5`**, **Apex `=-7`**, or **God `=-8`**) that unlocks a deeper **Temporary Floor** equal to the negative score reached until the Participant's score rises back to or above `-3`. |
+| **The Press / Overbooking / Table Curse *(Level 3)*** | **Press (`P`):** Peek Card 1 before Junk to double Relative (`+/-`) modifiers. **Overbooking (`P`):** Pay `+1` to split non-matching initial cards (`2` hands in Normal, `3` hands in Torture 31 when not all 3 cards share a value). **Table Curse:** Pre-deal card modifier (`♠`, `♥`, `♦`, or `♣`). |
 
 ---
 
@@ -79,9 +80,9 @@ Adding or removing players only adds or removes `-N` seats at the front of the o
 
 ---
 
-## 4. Level 2 Exposure & Junk Read Budgets
+## 4. Levels 2–3 Exposure & Junk Read Budgets
 
-In Level 2, extra Junk information is always balanced by **upcard exposure**—meaning any seat that gets to inspect **both (`2`)** Junk Cards must also expose **1 initial Upcard** (choosing `Card 1` or `Card 2` after its Junk action, unless it folded):
+In Levels 2 and 3, extra Junk information is always balanced by **upcard exposure**—meaning any seat that gets to inspect **both (`2`)** Junk Cards must also expose **1 initial Upcard** (choosing `Card 1` or `Card 2` in Normal, or `Card 1–3` in Torture 31, after its Junk action, unless it folded):
 
 | Table Size | Sees Both (`2`) Junk Cards & Exposes 1 Upcard | Sees `1` Junk Card & Keeps Both Hole Cards Secret |
 | :--- | :--- | :--- |

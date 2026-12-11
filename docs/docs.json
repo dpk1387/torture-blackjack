@@ -49,17 +49,15 @@
         "pages": [
           "docs/overview",
           "docs/definitions",
+          "docs/bots-mode",
           "docs/site-guide"
         ]
       },
       {
         "group": "Rules & Mechanics",
         "pages": [
-          "docs/scoring-and-forfeits",
-          "docs/level-0",
-          "docs/level-1",
-          "docs/level-2",
-          "docs/torture-blackjack-rules"
+          "docs/torture-blackjack-rules",
+          "docs/strategy"
         ]
       }
     ]
