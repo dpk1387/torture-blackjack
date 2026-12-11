@@ -13,9 +13,9 @@ This page defines every official term used across Torture Blackjack rules, Tortu
 
 <table>
   <colgroup>
-    <col />
-    <col />
     <col width="110" />
+    <col width="603" />
+    <col width="100" />
     <col width="603" />
   </colgroup>
   <thead>
@@ -30,42 +30,56 @@ This page defines every official term used across Torture Blackjack rules, Tortu
     <tr>
       <td>**Participant**</td>
       <td>Anyone actively playing in the current round (both Players and the Dealer).</td>
+      <td></td>
+      <td></td>
     </tr>
     <tr>
       <td>**Player**</td>
       <td>Any Participant at the table other than the current Dealer.</td>
+      <td></td>
+      <td></td>
     </tr>
     <tr>
       <td>**The Table**</td>
       <td>All Participants combined.</td>
+      <td></td>
+      <td></td>
     </tr>
     <tr>
       <td>**Blackjack**</td>
       <td>A 2-card total of 21 made from an Ace and a 10-value card (10, J, Q, or K). In **Level 1** and **Level 2**, a 2-card 21 formed immediately after splitting also counts as a Blackjack for scoring. A 21 made with 3 or more cards is **never** a Blackjack. **Blackjack strictly beats a non-Blackjack** 21**.**</td>
       <td>A 2-card total of `21` made from an Ace and a 10-value card (`10`, `J`, `Q`, or `K`)—or in **Torture 31**, a 3-card total of `31` made from an Ace and **any two 10-value cards** (`10`, `J`, `Q`, or `K`, written **`A-10-10`**). In **Levels 2–3**, a natural-length `21` / `31` (`A-10-10` in Torture 31) formed immediately after splitting also counts as a Blackjack for scoring. Any non-Blackjack `21` / `31` (including `A-A-9` and `4+`-card `31`s in Torture 31) strictly **loses to Blackjack**.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Bust**</td>
       <td>Any hand whose total exceeds 21.</td>
       <td>Any hand whose total exceeds `21` _(or `31` in Torture 31)_.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Upcard**</td>
       <td>An initial hole card flipped face up so the rest of the table can see it.</td>
+      <td></td>
+      <td></td>
     </tr>
     <tr>
       <td>**Junk Card(s)**</td>
       <td>Face-down card(s) passed clockwise around the table during the **Junk Chain** before Hit/Stand play begins (1 card in Level 1; 2 cards A and B in Level 2).</td>
       <td>Face-down card(s) passed clockwise around the table during the **Junk Chain** before Hit/Stand play begins (`1` card in Level 1; `2` cards `A` and `B` in Levels 2–3).</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Fold**</td>
       <td>Exiting the round at the start of your Junk turn (before swapping) for 0 score change, revealing no cards and passing the Junk Card(s) unchanged. Triggers **Junk-Blind** next round.</td>
       <td>Exiting the round at the start of your Junk turn (before swapping) for `0` score change, revealing no cards, voiding Press, and passing the Junk Card(s) unchanged. Triggers **Junk-Blind** next round.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Junk-Blind**</td>
       <td>A one-round status applied to a Player who folded the previous round. They must take their Junk turn without inspecting any Junk Card (they may still Fold again, Swap blind, or Pass blind). Clears after one Junk turn and never applies to the Dealer.</td>
+      <td></td>
+      <td></td>
     </tr>
   </tbody>
 </table>
@@ -76,10 +90,10 @@ This page defines every official term used across Torture Blackjack rules, Tortu
 
 <table>
   <colgroup>
-    <col />
-    <col />
     <col width="229" />
+    <col width="100" />
     <col width="542" />
+    <col width="100" />
   </colgroup>
   <thead>
     <tr>
@@ -106,34 +120,43 @@ This page defines every official term used across Torture Blackjack rules, Tortu
       <td>**Forfeit**</td>
       <td>A table-assigned punishment triggered after arming at a forfeit threshold and resetting to 0 or lower—or immediately upon reaching **HFS** in Level 2.</td>
       <td>A table-assigned punishment triggered after arming at a forfeit threshold and resetting to `0` or lower—or immediately upon reaching **HFS** in Levels 2–3.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Lowest Forfeit Score (LFS)**</td>
       <td>The lowest positive score threshold that **arms** a Forfeit.</td>
+      <td></td>
+      <td></td>
     </tr>
     <tr>
       <td>**Highest Forfeit Score (HFS)**</td>
       <td>The highest (last) Forfeit threshold at the table in Level 2. Reaching HFS immediately triggers the **Highest Forfeit (HF)**, resets your score to 0, clears armed status, and awards cumulative FP.</td>
       <td>The highest (last) Forfeit threshold at the table in Levels 2–3. Reaching `HFS` immediately triggers the **Highest Forfeit (HF)**, resets your score to `0`, clears armed status, and awards cumulative `FP`.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Forfeit Points (FP)**</td>
       <td>Cumulative penalty points awarded each time a Participant triggers a Forfeit: 1 FP for the 1st forfeit, 2 FP for the 2nd, 3 FP for the 3rd, 4 FP for the 4th, etc. (for example, after three forfeits you have 1 + 2 + 3 = 6 FP).</td>
       <td>Cumulative sum of `FP` values from all forfeits you have performed. Each assigned forfeit tier awards its tier value (`Forfeit 1 = +1 FP`, `Forfeit 2 = +2 FP`, `Forfeit 3 = +3 FP`, etc.)—for example, with thresholds at `3, 5, 8`, peaking at `7` before recovering to `<= 0` performs Forfeit 2 (`5`) for `+2 FP`, whereas peaking at `4` performs Forfeit 1 (`3`) for `+1 FP`.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Standard Floor (Negative Limit)**</td>
       <td>The negative score limit (-3 in Level 2) restricting how deep into negative points a Participant can drop without a **Breakthrough**. It is a cap on how negative you may go, **not** a protective minimum.</td>
       <td>The negative score limit (`-3` in Levels 2–3) restricting how deep into negative points a Participant can drop without a **Breakthrough**. It is a cap on how negative you may go, **not** a protective minimum.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**Breakthrough**</td>
       <td>A rare Level 2 achievement (**Two Blackjacks** =-4, **True Sweep** =-5, **Apex** =-7, or **God** =-8) that unlocks a deeper **Temporary Floor** equal to the negative score reached until the Participant's score rises back to or above -3.</td>
       <td>A rare Level 2–3 achievement (**Two+ Blackjacks `=-4`**, **True Sweep `=-5`**, **Apex `=-7`**, or **God `=-8`**) that unlocks a deeper **Temporary Floor** equal to the negative score reached until the Participant's score rises back to or above `-3`.</td>
+      <td></td>
     </tr>
     <tr>
       <td>**The Press / Overbooking / Table Curse _(Level 3)_**</td>
       <td>**Press (`P`):** Peek Card 1 before Junk to double Relative (`+/-`) modifiers. **Overbooking (`P`):** Pay `+1` to split non-matching initial cards (`2` hands in Normal, `3` hands in Torture 31 when not all 3 cards share a value). **Table Curse:** Pre-deal card modifier (`♠`, `♥`, `♦`, or `♣`).</td>
+      <td></td>
+      <td></td>
     </tr>
   </tbody>
 </table>
@@ -146,14 +169,14 @@ Table positions are borrowed from poker, always **counting backward from the Dea
 
 | Position Label | Distance from Button | Notes | **Position Label** | **Distance from Button** | **Notes** |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| **`BTN` (`D`)** | **1st** from Button | Current Dealer; always acts last |
-| **`CO`** | **2nd** from Button | Cutoff (directly right of `D`) |
-| **`HJ`** | **3rd** from Button | Hijack |
-| **`LJ`** | **4th** from Button | Lojack |
-| **`UTG`** | **5th** from Button | Fixed anchor regardless of larger tables |
-| **`-1`** | **6th** from Button | Exists at 6-max, 7-max, and 8-max |
-| **`-2`** | **7th** from Button | Exists at 7-max and 8-max |
-| **`-3`** | **8th** from Button | Exists at 8-max only |
+| **`BTN` (`D`)** | **1st** from Button | Current Dealer; always acts last |  |  |  |
+| **`CO`** | **2nd** from Button | Cutoff (directly right of `D`) |  |  |  |
+| **`HJ`** | **3rd** from Button | Hijack |  |  |  |
+| **`LJ`** | **4th** from Button | Lojack |  |  |  |
+| **`UTG`** | **5th** from Button | Fixed anchor regardless of larger tables |  |  |  |
+| **`-1`** | **6th** from Button | Exists at 6-max, 7-max, and 8-max |  |  |  |
+| **`-2`** | **7th** from Button | Exists at 7-max and 8-max |  |  |  |
+| **`-3`** | **8th** from Button | Exists at 8-max only |  |  |  |
 
 ### Seat Lists by Table Size (Clockwise Acting Order)
 
@@ -183,12 +206,12 @@ In Level 2, extra Junk information is always balanced by **upcard exposure**—m
 
 | Table Size | **Sees Both (2) Junk Cards & Exposes 1 Upcard** Sees Both (`2`) Junk Cards & Exposes 1 Upcard | Sees `1` Junk Card & Keeps Hole Cards Secret | **Table Size** | **Sees Both (**2**) Junk Cards & Exposes 1 Upcard** | **Sees** 1 **Junk Card & Keeps Both Hole Cards Secret** |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| **2–4 max** | `BTN` (`D`) | Everyone else (`CO`, `HJ`, `LJ`) |
-| **5–6 max** | `BTN`, `CO` | Everyone else (`HJ`, `LJ`, `UTG`, `-1`) |
-| **7–8 max** | `BTN`, `CO`, `HJ` | Everyone else (`LJ`, `UTG`, `-1`, `-2`, `-3`) |
+| **2–4 max** | `BTN` (`D`) | Everyone else (`CO`, `HJ`, `LJ`) |  |  |  |
+| **5–6 max** | `BTN`, `CO` | Everyone else (`HJ`, `LJ`, `UTG`, `-1`) |  |  |  |
+| **7–8 max** | `BTN`, `CO`, `HJ` | Everyone else (`LJ`, `UTG`, `-1`, `-2`, `-3`) |  |  |  |
 
 <Card title="Junk-Blind Override" type="note" horizontal>
-   A **Junk-Blind** player sees 0 Junk Cards for one turn regardless of seat. The Dealer (BTN) is never Junk-Blind.
+    A **Junk-Blind** player sees 0 Junk Cards for one turn regardless of seat. The Dealer (BTN) is never Junk-Blind.
 </Card>
 
 <Card title="Junk-Blind Override" type="note" horizontal>
