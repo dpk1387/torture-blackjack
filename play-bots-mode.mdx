@@ -5,11 +5,25 @@ description: "Complete guide to Play Bots Mode (/bots): setup options, end condi
 
 # Play Bots Mode (`/bots`)
 
-Practice **Torture Blackjack** or **Torture 31** against AI opponents across **Levels 0, 1, 2, and 3**.
+Practice against bots in **Levels 0, 1, 2, 3** in Torture Blackjack and Torture 31 Practice **Torture Blackjack** or **Torture 31** against AI opponents across **Levels 0, 1, 2, and 3**.
+
+## Setup & Match Configuration
+
+- **Session Name _(optional)_:** Custom label shown in **Saved Bot Sessions** on the Home screen (defaults to Torture Blackjack · Level X or Torture 31 · Level X).
+- **Game Mode:** Choose **Torture Blackjack** _(Target 21, 2-card deal, S17 Dealer in Levels 0–1, Double Down, Quad Splits)_ or **Torture 31** _(Target 31, 3-card deal, Perfect 31 > 3-Card 31 > 4+-Card 31, S27 Dealer in Levels 0–1, Triple Down, Sextuple Splits)_.
+- **Bot Difficulty:** Choose **Easy**, **Medium**, **Hard**, or **Pro**. Higher difficulties track revealed table cards, remaining deck probabilities, Turn/Curse context, and optimal mode strategy.
+- **Seats (**2–8**):** Slide from 2 Players (Heads-up) to 8 Players (8-max). Seat #1 is always **You**, and the starting Dealer button (D) is chosen randomly and rotates clockwise each round.
+- **Level:** Pick **Level 0**, **Level 1**, **Level 2**, or **Level 3**.
+- **Forfeits _(Levels 1–3, up to 4)_:** Customize ascending integer thresholds and punishment labels (defaults: 3 / Forfeit 1, 5 / Forfeit 2, 7 / Forfeit 3). In Levels 2–3, the highest threshold automatically acts as HFS.
+- **End Condition:** Choose how the match automatically ends:
+  - **Orbits** _(default 3 orbits = 3 × seats rounds)_
+  - **Rounds** _(default 3 × seats rounds)_
+  - **Forfeit-out** _(Levels 1–3, default 3 forfeits completed—forfeit count, not FP)_
+  - **FP-out** _(Levels 1–3, default 6 FP)_
+  - **Last Standing** _(Levels 1–3, default 1 player left; minimum 1, capped at table size)_: Choose how players are eliminated (**Forfeit-out** with forfeit target, default 3, or **FP-out** with FP target, default 6). Eliminated seats sit out subsequent rounds until remaining active seats drop to your target or fewer.
+  - **No Limit** _(play indefinitely until you finish manually)_
 
 ---
-
-## 1. Setup & Match Configuration
 
 - **Session Name *(optional)*:** Custom label shown in **Saved Bot Sessions** on the Home screen (defaults to `Torture Blackjack · Level X` or `Torture 31 · Level X`).
 - **Game Mode:** Choose **Torture Blackjack** *(Target 21, 2-card deal, 2-hand splits, S17 Dealer in Levels 0–1, Double Down, Quad Splits)* or **Torture 31** *(Target 31, 3-card deal, Blackjack = `A-10-10` [Ace + any two `10`-value cards `10/J/Q/K`], 3-hand splits, S27 Dealer in Levels 0–1, Double Down on 0–1 hit & Triple Down on 0 hits, Sextuple Splits)*.
@@ -25,11 +39,30 @@ Practice **Torture Blackjack** or **Torture 31** against AI opponents across **L
   - **Last Standing** *(Levels 1–3, default `1` player left; minimum `1`, capped at table size)*: Choose how players are eliminated (**Forfeit-out** with forfeit target, default `3`, or **FP-out** with `FP` target, default `6`). Eliminated seats sit out subsequent rounds until remaining active seats drop to your target or fewer.
   - **No Limit** *(play indefinitely until you finish manually)*
 
----
-
 ## 2. Turn Flow & In-Game Actions
 
 ### Level 0
+
+1. Initial cards (2 in Torture Blackjack; 3 in Torture 31) are dealt face up to Players (1 up + 1 down, or 2 up + 1 down in Torture 31, for Dealer). Any natural **Blackjack / 3-card 31** skips Hit/Stand automatically while highlighting your seat briefly when play passes.
+2. On your turn, choose **Hit** or **Stand**.
+3. Bots act automatically; once all Players finish, the Dealer reveals their hole card and plays **S17** _(or **S27** in Torture 31)_ before round results settle.
+
+### Levels 1–3 (Press → Junk Chain & Play)
+
+1. **Level 3 Pre-Deal Curse:** At the start of every Level 3 round, the **Curse Card** is drawn, displayed in the **Table Curse Bar** above the table, and shuffled back into the 52-card deck.
+2. **Press Step _(Level 3 only, start of your turn)_:** You first peek **Card 1** only and choose **Press** _(if score > -3)_ or **No Press** before revealing the rest of your hand or entering the Junk Chain.
+3. **Junk Chain Actions:**
+   - **Level 1:** Inspect the single Junk Card (unless **Junk-Blind**), then **Swap Card 1–2** _(or **1–3** in Torture 31)_, **Pass**, or **Fold** _(if eligible)_. Afterward, pick your face-up Upcard (Card 1–2 or Card 1–3).
+   - **Levels 2–3 (1-Card Readers):** Choose **Look at Junk A** or **Look at Junk B** first (unless **Junk-Blind**), or immediately **Switch Both**, **Pass**, or **Fold**. Under the **Touch-Move** rule, swapping with the Junk Card you chose not to look at performs a blind swap.
+   - **Levels 2–3 (2-Card Readers:** BTN**,** CO **at 5+,** HJ **at 7+):** Both A and B are revealed automatically unless **Junk-Blind**; choose A \<-> 1..2 / B \<-> 1..2 _(or 1..3 in Torture 31)_, **Switch Both**, **Pass**, or **Fold**. In Torture 31, clicking **Switch Both** lets you pick which 2 of your 3 cards (1 & 2, 1 & 3, or 2 & 3) to swap with A & B. After swapping or passing, pick your Upcard.
+4. **Play Actions (Player or Free-Play Level 2–3 Dealer):**
+   - **Hit** _(draw 1 face-up card)_
+   - **Stand** _(end current hand)_
+   - **Split / Overbook:** Equal-value pairs (including different 10-value cards like K-10 or Q-J) show **Split** _(Levels 1–3, including Dealer in Levels 2–3; deals 1 card per hand in Normal or 2 cards per hand in Torture 31)_. Unequal-value starting hands for non-Dealer Players in Level 3 show **Overbook** (+1 penalty).
+   - **Double Down & Triple Down _(Levels 2–3, unavailable on Quad/Sextuple Splits)_:** **Double Down (D)** deals 1 card (2× stakes; allowed on initial hand or after exactly 1 hit in Torture 31, or on initial hand / DAS in Normal). **Triple Down (T)** is exclusive to Torture 31, deals exactly 2 cards (3× stakes; 6× with Press), and is only allowed with 0 hits (no tripling down after hitting).
+   - **Quad / Sextuple Splits _(Levels 2–3)_:** Automatically trigger when holding 4-of-a-kind or 2 pairs _(Normal -> 4 hands)_, or 2 three-of-a-kinds or 3 pairs _(Torture 31 -> 6 hands)_.
+
+---
 
 1. Initial cards (`2` in Torture Blackjack; `3` in Torture 31) are dealt face up to Players (`1 up + 1 down`, or `2 up + 1 down` in Torture 31, for Dealer). Any natural **Blackjack** (`A-10` or `A-10-10`) skips Hit/Stand automatically while highlighting your seat briefly when play passes.
 2. On your turn, choose **Hit** or **Stand**.
@@ -53,9 +86,30 @@ Practice **Torture Blackjack** or **Torture 31** against AI opponents across **L
    - **Double Down & Triple Down *(Levels 2–3, unavailable on Quad/Sextuple Splits)*:** **Double Down (`D`)** deals 1 card (2× stakes; allowed on initial hand or after exactly 1 hit in Torture 31, or on initial hand / DAS in Normal). **Triple Down (`T`)** is exclusive to Torture 31, deals exactly 2 cards (3× stakes; 6× with Press), and is only allowed with 0 hits (no tripling down after hitting).
    - **Quad / Sextuple Splits *(Levels 2–3)*:** Automatically trigger when holding 4-of-a-kind or 2 pairs *(Normal -> 4 hands)*, or 2 three-of-a-kinds or 3 pairs across 6 cards *(Torture 31 -> 6 hands)*.
 
----
-
 ## 3. Keyboard Shortcuts
+
+Hotkeys work whenever it is your turn and no modal (Settings, History, Rules, or End Game) or text input is open:
+
+| **Phase / Context** | **Hotkey** | **Action** |
+| :-- | :-- | :-- |
+| **Press Step _(Level 3, start of your turn)_** | P | Declare **Press** (doubles Relative +/- modifiers) |
+| **Press Step _(Level 3, start of your turn)_** | Space or N | **No Press** |
+| **Upcard Choice** _(Levels 1–3)_ | 1 / 2 _(or 3 in T31)_ | Flip Card 1, Card 2, or Card 3 face up as your Upcard |
+| **Level 2–3 Junk Read** _(1-card seats, before inspecting)_ | 1 / 2 | **Look at Junk A** or **Look at Junk B** |
+| **Level 1 Junk Chain** | 1 / 2 _(or 3 in T31)_ | Swap Junk Card with Card 1, Card 2, or Card 3 |
+| **Level 2–3 Junk Chain _(Normal)_** | 1 / 2 / 3 / 4 | A \<-> 1, A \<-> 2, B \<-> 1, B \<-> 2 |
+| **Level 2–3 Junk Chain _(Torture 31)_** | 1**–**3 / 4**–**6 | A \<-> 1..3 (1–3) or B \<-> 1..3 (4–6) |
+| **Level 2–3 Junk Chain** | B | **Switch Both** _(in Torture 31, press 1 1&2, 2 1&3, 3 2&3, or Space**/**Esc to cancel)_ |
+| **Junk Chain** _(All Levels)_ | Space | **Pass** Junk Card(s) unchanged _(in Level 1, D also passes)_ |
+| **Junk Chain** _(eligible players)_ | F | **Fold (**0**)** before swapping (voids Press; triggers Junk-Blind next round) |
+| **Player / Dealer Turn** | H | **Hit** |
+| **Player / Dealer Turn** | S | **Stand** |
+| **Player / Dealer Turn** _(Levels 1–3)_ | P | **Split** equal-value cards (including different 10s) · Shown as Overbook (P) in Level 3 on unequal-value Player hands |
+| **Player / Dealer Turn** _(Levels 2–3)_ | D | **Double Down** (deals 1 card, 2× stakes; in Torture 31, allowed on 0 or 1 hit) |
+| **Player / Dealer Turn** _(Torture 31, Levels 2–3)_ | T | **Triple Down** (deals 2 cards, 3× stakes; 0 hits only) |
+| **Round Complete** | Enter or Space | Advance to **Next Round** |
+
+---
 
 Hotkeys work whenever it is your turn and no modal (`Settings`, `History`, `Rules`, or `End Game`) or text input is open:
 
@@ -78,16 +132,16 @@ Hotkeys work whenever it is your turn and no modal (`Settings`, `History`, `Rule
 | **Player / Dealer Turn** *(Torture 31, Levels 2–3)* | **`T`** | **Triple Down** (deals 2 cards, 3× stakes; `0` hits only) |
 | **Round Complete** | **`Enter`** or **`Space`** | Advance to **Next Round** |
 
----
-
 ## 4. Reading the Felt, Badges & Toolbar
 
 - **Table Curse Bar *(Level 3, above table)*:** Displays the active round's **Curse Card** and summary (`♠` Rank `+1`, `♥` Rank `-1`, `♦` Suit `+1`, `♣` Push `+1`) cleanly above the felt.
 - **Seat Tags & Score Transitions:** At round end, each player tag shows `[old score] → [new score] (change)` (such as `0 → +2 (+2)`), with full modifier details available on hover and in **History**.
 - **Position & Special Badges:**
-  - **`D` Badge:** Current Dealer button (`BTN`).
-  - **Amber vs. Slate Position Tags *(Levels 2–3)*:** Amber badges (`BTN`, `CO` at 5+, `HJ` at 7+) indicate seats required to expose 1 Upcard; slate badges (`LJ`, `UTG`, `-1`, `-2`, `-3`, etc.) keep initial hole cards secret.
-  - **`Q` / `S` Badge:** Active mandatory **Quad Split** (`Q`, 4 hands) or **Sextuple Split** (`S`, 6 hands in Torture 31).
+  - D **Badge:** Current Dealer button (BTN). **`D` Badge:** Current Dealer button (`BTN`).
+  - **Amber vs. Slate Position Tags _(Levels 2–3)_:** Amber badges (BTN, CO at 5+, HJ at 7+) indicate seats required to expose 1 Upcard; slate badges (LJ, UTG, -1, -2, -3, etc.) keep initial hole cards secret. **Amber vs. Slate Position Tags _(Levels 2–3)_:** Amber badges (`BTN`, `CO` at 5+, `HJ` at 7+) indicate seats required to expose 1 Upcard; slate badges (`LJ`, `UTG`, `-1`, `-2`, `-3`, etc.) keep initial hole cards secret.
+  - Q **/** S **Badge:** Active mandatory **Quad Split** (Q, 4 hands) or **Sextuple Split** (S, 6 hands in Torture 31).
+
+    **`Q` / `S` Badge:** Active mandatory **Quad Split** (`Q`, 4 hands) or **Sextuple Split** (`S`, 6 hands in Torture 31).
   - **Status Lines:** Shows `PRESS 2×`, `OVB +1` *(Level 3)*, `JUNK-BLIND`, `FLOOR -X` *(active Breakthrough)*, `FORFEIT ARMED`, `Up: X`, `Secret`, or `OUT` *(eliminated in Last Standing; Hero switches to **Eliminated (Spectating)**)*.
 - **Right Sidebar:** Displays live **Standings** (sorted by Level ranking rules), active **Forfeits** thresholds, and **Recent rounds**.
 - **Top Bar Toolbar:**
@@ -96,4 +150,3 @@ Hotkeys work whenever it is your turn and no modal (`Settings`, `History`, `Rule
   - **Settings:** Switch between **2-color** and **4-color** deck suits (`♠` black, `♥` red, `♦` blue, `♣` green).
   - **History:** Inspects a round-by-round table with each participant's hands, modifier breakdown, and `[old] → [new] (change)` score result.
   - **End Game:** Choose **Keep playing**, **Save & Exit** *(resumable under `In Progress` on Home)*, or **Finish Game** *(locks final standings under `Complete`)*.
-
