@@ -74,7 +74,7 @@ function drawFromSingleDeck(deck, inPlayCards = []) {
   let reshuffled = false;
   if (deck.length === 0) {
     const fresh = createShuffledDeck(inPlayCards);
-    deck.push(...fresh);
+    deck.push(...(fresh.length > 0 ? fresh : createShuffledDeck([])));
     reshuffled = true;
   }
   return { card: deck.pop(), reshuffled };
@@ -143,11 +143,14 @@ function findSplitPairIndices(cards = []) {
     return cardPointValue(cards[0]?.rank) === cardPointValue(cards[1]?.rank) ? [0, 1] : null;
   }
   if (cards.length === 3) {
-    // In Torture 31, a Standard Split is ONLY allowed when ALL 3 cards have the same value
+    // Torture 31: 3 equal-value cards trigger a 3-hand split; any 2 equal-value cards trigger a 2-hand Pair Split
     const v0 = cardPointValue(cards[0]?.rank);
-    if (v0 > 0 && cards.every((c) => c && cardPointValue(c.rank) === v0)) {
-      return [0, 1, 2];
-    }
+    const v1 = cardPointValue(cards[1]?.rank);
+    const v2 = cardPointValue(cards[2]?.rank);
+    if (v0 > 0 && v0 === v1 && v1 === v2) return [0, 1, 2];
+    if (v0 > 0 && v0 === v1) return [0, 1];
+    if (v0 > 0 && v0 === v2) return [0, 2];
+    if (v1 > 0 && v1 === v2) return [1, 2];
     return null;
   }
   return null;
@@ -160,10 +163,12 @@ export function canSplitHand(participant, level, variant = 'normal') {
   if (participant.isDealer && level < 2) return false;
   if (!participant.hands || participant.hands.length !== 1) return false;
   const h = participant.hands[0];
-  if (!h || h.status !== 'active' || h.isDoubled) return false;
+  if (!h || h.status !== 'active' || h.isDoubled || h.isTripled) return false;
   const cards = h.cards || [];
-  const expectedLen = isT31Variant(variant) ? 3 : 2;
+  const t31 = isT31Variant(variant);
+  const expectedLen = t31 ? 3 : 2;
   if (cards.length !== expectedLen) return false;
+  if (t31 && evaluateHand(cards, false, level, variant).isBlackjack) return false;
   return Boolean(findSplitPairIndices(cards));
 }
 
@@ -1057,7 +1062,10 @@ export function applyPlayerHit(round) {
   }
   if (ev.total === target) {
     h.status = 'stand';
-    r.lastEvent = `${p.name} hit ${target}.${reshuffleTag}`;
+    const showHitTarget = !t31 && h.cards.every((c) => c.faceUp);
+    r.lastEvent = showHitTarget
+      ? `${p.name} hit ${target}.${reshuffleTag}`
+      : `${p.name} hit.${reshuffleTag}`;
     return advanceTurn(r);
   }
   r.lastEvent = `${p.name} hit.${reshuffleTag}`;
@@ -1111,30 +1119,65 @@ export function applyPlayerSplit(round) {
   }
 
   const freebet = isFreebetVariant(r);
-  const splitRankVal = isPairSplit ? cardPointValue(baseCards[0]?.rank) : 0;
+  const pairIndices = isPairSplit ? findSplitPairIndices(baseCards) : null;
+  const splitRankVal = isPairSplit && pairIndices ? cardPointValue(baseCards[pairIndices[0]]?.rank) : 0;
   const isFreeSplit = freebet && isPairSplit && splitRankVal !== 10;
 
-  p.hands = baseCards.map((origCard, bIdx) => {
-    const dA = drawCardIntoPlay();
-    const dB = t31 ? drawCardIntoPlay() : null;
-    const handCards = [
-      { ...origCard, faceUp: keepSecretBase ? false : true },
-      ...(dA ? [{ ...dA, faceUp: true }] : []),
-      ...(dB ? [{ ...dB, faceUp: true }] : []),
+  if (isPairSplit && t31 && pairIndices && pairIndices.length === 2) {
+    // Torture 31 Pair Split (2 hands):
+    // Hand 1 keeps paired card #1 + the 3rd card + 1 new card; Hand 2 keeps paired card #2 + 2 new cards.
+    const [pA, pB] = pairIndices;
+    const thirdIdx = [0, 1, 2].find((idx) => idx !== pA && idx !== pB);
+    const d1 = drawCardIntoPlay();
+    const d2 = drawCardIntoPlay();
+    const d3 = drawCardIntoPlay();
+    const h1Cards = [
+      { ...baseCards[pA], faceUp: !keepSecretBase },
+      ...(thirdIdx !== undefined ? [{ ...baseCards[thirdIdx], faceUp: !keepSecretBase }] : []),
+      ...(d1 ? [{ ...d1, faceUp: true }] : []),
     ];
-    const ev = evaluateHand(handCards, true, r.level, r.variant);
-    return {
-      cards: handCards,
-      isSplit: true,
-      isDoubled: false,
-      isTripled: false,
-      isFreeHand: isFreeSplit && bIdx > 0,
-      isFreeDoubled: false,
-      isQuadSplit: false,
-      isOverbook,
-      status: ev.total === target ? 'stand' : 'active',
-    };
-  });
+    const h2Cards = [
+      { ...baseCards[pB], faceUp: !keepSecretBase },
+      ...(d2 ? [{ ...d2, faceUp: true }] : []),
+      ...(d3 ? [{ ...d3, faceUp: true }] : []),
+    ];
+    p.hands = [h1Cards, h2Cards].map((handCards, bIdx) => {
+      const ev = evaluateHand(handCards, true, r.level, r.variant);
+      return {
+        cards: handCards,
+        isSplit: true,
+        isDoubled: false,
+        isTripled: false,
+        isFreeHand: isFreeSplit && bIdx > 0,
+        isFreeDoubled: false,
+        isQuadSplit: false,
+        isOverbook: false,
+        status: ev.total === target ? 'stand' : 'active',
+      };
+    });
+  } else {
+    p.hands = baseCards.map((origCard, bIdx) => {
+      const dA = drawCardIntoPlay();
+      const dB = t31 ? drawCardIntoPlay() : null;
+      const handCards = [
+        { ...origCard, faceUp: keepSecretBase ? false : true },
+        ...(dA ? [{ ...dA, faceUp: true }] : []),
+        ...(dB ? [{ ...dB, faceUp: true }] : []),
+      ];
+      const ev = evaluateHand(handCards, true, r.level, r.variant);
+      return {
+        cards: handCards,
+        isSplit: true,
+        isDoubled: false,
+        isTripled: false,
+        isFreeHand: isFreeSplit && bIdx > 0,
+        isFreeDoubled: false,
+        isQuadSplit: false,
+        isOverbook,
+        status: ev.total === target ? 'stand' : 'active',
+      };
+    });
+  }
 
   // Check mandatory Quad / Sextuple Split immediately after Split/Overbook
   if (qualifiesForQuadSplit(p, r.level, r.variant)) {
@@ -1186,7 +1229,10 @@ export function applyPlayerDouble(round) {
     r.lastEvent = `${p.name} ${freebet ? 'free-doubled' : 'doubled down'} and busted (${ev.total}).${reshuffleTag}`;
   } else {
     h.status = 'stand';
-    r.lastEvent = `${p.name} ${freebet ? 'free-doubled' : 'doubled down'} (${ev.total}).${reshuffleTag}`;
+    const allCardsUp = h.cards.every((c) => c.faceUp);
+    r.lastEvent = allCardsUp
+      ? `${p.name} ${freebet ? 'free-doubled' : 'doubled down'} (${ev.total}).${reshuffleTag}`
+      : `${p.name} ${freebet ? 'free-doubled' : 'doubled down'}.${reshuffleTag}`;
   }
   return advanceTurn(r);
 }
@@ -1219,7 +1265,10 @@ export function applyPlayerTriple(round) {
     r.lastEvent = `${p.name} tripled down and busted (${ev.total}).${reshuffleTag}`;
   } else {
     h.status = 'stand';
-    r.lastEvent = `${p.name} tripled down (${ev.total}).${reshuffleTag}`;
+    const allCardsUp = h.cards.every((c) => c.faceUp);
+    r.lastEvent = allCardsUp
+      ? `${p.name} tripled down (${ev.total}).${reshuffleTag}`
+      : `${p.name} tripled down.${reshuffleTag}`;
   }
   return advanceTurn(r);
 }
@@ -1302,29 +1351,61 @@ export function applyDealerSplit(round) {
   };
 
   const freebet = isFreebetVariant(r);
-  const splitRankVal = cardPointValue(baseCards[0]?.rank);
+  const pairIndices = findSplitPairIndices(baseCards);
+  const splitRankVal = pairIndices ? cardPointValue(baseCards[pairIndices[0]]?.rank) : 0;
   const isFreeSplit = freebet && splitRankVal !== 10;
 
-  d.hands = baseCards.map((origCard, bIdx) => {
-    const dA = drawCardIntoPlay();
-    const dB = t31 ? drawCardIntoPlay() : null;
-    const handCards = [
-      { ...origCard, faceUp: true },
-      ...(dA ? [{ ...dA, faceUp: true }] : []),
-      ...(dB ? [{ ...dB, faceUp: true }] : []),
+  if (t31 && pairIndices && pairIndices.length === 2) {
+    const [pA, pB] = pairIndices;
+    const thirdIdx = [0, 1, 2].find((idx) => idx !== pA && idx !== pB);
+    const d1 = drawCardIntoPlay();
+    const d2 = drawCardIntoPlay();
+    const d3 = drawCardIntoPlay();
+    const h1Cards = [
+      { ...baseCards[pA], faceUp: true },
+      ...(thirdIdx !== undefined ? [{ ...baseCards[thirdIdx], faceUp: true }] : []),
+      ...(d1 ? [{ ...d1, faceUp: true }] : []),
     ];
-    const ev = evaluateHand(handCards, true, r.level, r.variant);
-    return {
-      cards: handCards,
-      isSplit: true,
-      isDoubled: false,
-      isTripled: false,
-      isFreeHand: isFreeSplit && bIdx > 0,
-      isFreeDoubled: false,
-      isQuadSplit: false,
-      status: ev.total === target ? 'stand' : 'active',
-    };
-  });
+    const h2Cards = [
+      { ...baseCards[pB], faceUp: true },
+      ...(d2 ? [{ ...d2, faceUp: true }] : []),
+      ...(d3 ? [{ ...d3, faceUp: true }] : []),
+    ];
+    d.hands = [h1Cards, h2Cards].map((handCards, bIdx) => {
+      const ev = evaluateHand(handCards, true, r.level, r.variant);
+      return {
+        cards: handCards,
+        isSplit: true,
+        isDoubled: false,
+        isTripled: false,
+        isFreeHand: isFreeSplit && bIdx > 0,
+        isFreeDoubled: false,
+        isQuadSplit: false,
+        status: ev.total === target ? 'stand' : 'active',
+      };
+    });
+  } else {
+    d.hands = baseCards.map((origCard, bIdx) => {
+      const dA = drawCardIntoPlay();
+      const dB = t31 ? drawCardIntoPlay() : null;
+      const handCards = [
+        { ...origCard, faceUp: true },
+        ...(dA ? [{ ...dA, faceUp: true }] : []),
+        ...(dB ? [{ ...dB, faceUp: true }] : []),
+      ];
+      const ev = evaluateHand(handCards, true, r.level, r.variant);
+      return {
+        cards: handCards,
+        isSplit: true,
+        isDoubled: false,
+        isTripled: false,
+        isFreeHand: isFreeSplit && bIdx > 0,
+        isFreeDoubled: false,
+        isQuadSplit: false,
+        status: ev.total === target ? 'stand' : 'active',
+      };
+    });
+  }
 
   const firstPlayable = d.hands.findIndex((h) => h.status === 'active');
   d.activeHandIndex = firstPlayable >= 0 ? firstPlayable : 0;
@@ -1661,25 +1742,39 @@ export function settleRound(round, seats, forfeits = [], options = {}) {
 
       let score = before;
       const parts = [];
+      const isCleanSplit = p.hands.length >= 2 && p.hands.every((h) => h.isSplit && !h.isOverbook);
+      const wonAllSplitsL1 = isCleanSplit && p.hands.every((h) => h.outcome === 'win' || h.outcome === 'blackjack');
 
-      if (numBJ > 0) {
+      if (numBJ >= 2) {
         score = -2 * numBJ;
-        parts.push(numBJ > 1 ? `${numBJ}× BJ (=${score})` : `BJ (=${score})`);
-      } else if (numWin > 0) {
-        score = -1 * numWin;
-        parts.push(numWin > 1 ? `${numWin} Wins (=${score})` : 'Win (=-1)');
-      } else if (numPush > 0) {
-        score = 0;
-        parts.push('Push (=0)');
-      }
+        parts.push(`${numBJ}× BJ (=${score})`);
+      } else if (wonAllSplitsL1) {
+        if (p.hands.length === 3) {
+          score = -4;
+          parts.push('Triple Split Sweep (=-4)');
+        } else {
+          score = -3;
+          parts.push('Split Sweep (=-3)');
+        }
+      } else {
+        if (numBJ > 0 || numWin > 0) {
+          score = -2 * numBJ - numWin;
+          if (numBJ > 0) parts.push(numBJ > 1 ? `${numBJ}× BJ` : 'BJ');
+          if (numWin > 0) parts.push(numWin > 1 ? `${numWin} Wins` : 'Win');
+          parts[parts.length - 1] += ` (=${score})`;
+        } else if (numPush > 0) {
+          score = 0;
+          parts.push('Push (=0)');
+        }
 
-      if (numLoss > 0) {
-        score += numLoss;
-        parts.push(numLoss > 1 ? `${numLoss} Losses (+${numLoss})` : 'Loss (+1)');
-      }
-      if (numBust > 0) {
-        score += numBust;
-        parts.push(numBust > 1 ? `${numBust} Busts (+${numBust})` : 'Bust (+1)');
+        if (numLoss > 0) {
+          score += numLoss;
+          parts.push(numLoss > 1 ? `${numLoss} Losses (+${numLoss})` : 'Loss (+1)');
+        }
+        if (numBust > 0) {
+          score += numBust;
+          parts.push(numBust > 1 ? `${numBust} Busts (+${numBust})` : 'Bust (+1)');
+        }
       }
 
       s.score = score;
@@ -1893,35 +1988,54 @@ export function settleRound(round, seats, forfeits = [], options = {}) {
       }
     }
     const bjCount = p.hands.filter((h) => h.outcome === 'blackjack').length;
-    if (bjCount > 0) {
-      const isSole = bjParticipantCount === 1;
-      if (bjCount >= 2 && !p.overbooked) {
+    const isCleanSplit = !p.hasQuadSplit && !p.overbooked && p.hands.length >= 2 && p.hands.every((h) => h.isSplit && !h.isOverbook);
+    const wonAllSplits = isCleanSplit && p.hands.every((h) => h.outcome === 'win' || h.outcome === 'blackjack');
+    let splitSweepTriggered = false;
+
+    if (bjCount >= 2 && !p.overbooked) {
+      base = -4;
+      breakthrough = true;
+      parts.push(bjCount >= 3 ? `${bjCount}× BJ (=-4)` : 'Two Blackjacks (=-4)');
+    } else if (wonAllSplits) {
+      splitSweepTriggered = true;
+      if (p.hands.length >= 3) {
         base = -4;
         breakthrough = true;
-        parts.push(bjCount >= 3 ? `${bjCount}× BJ (=-4)` : 'Two Blackjacks (=-4)');
-      } else if (bjCount >= 2 && p.overbooked) {
+        parts.push('Triple Split Sweep (=-4)');
+      } else {
+        base = Math.min(prevFloor, -3);
+        parts.push('Split Sweep (=-3)');
+      }
+    } else if (bjCount > 0) {
+      if (bjCount >= 2 && p.overbooked) {
         // Overbooking cannot achieve Two Blackjacks (=-4); counts as normal Blackjacks
         rel -= 2 * bjCount;
         parts.push(`${bjCount}× BJ (${-2 * bjCount})`);
-      } else if (isSole) {
+      } else if (bjParticipantCount === 1) {
         rel -= 3;
         parts.push('Sole BJ (-3)');
       } else {
-        rel -= 2;
-        parts.push('BJ (-2)');
+        rel -= 2 * bjCount;
+        parts.push(bjCount > 1 ? `${bjCount}× BJ (${-2 * bjCount})` : 'BJ (-2)');
       }
     }
 
-    // Stake multiplier helper (Free Double = 2× win / 1× loss; Paid Double = 2×; Triple = 3×; Standard = 1×)
+    // Asymmetric Loss Shield:
+    // - Double (or Free Double): Win -2 (2×) / Loss or Bust +1 (1× shielded)
+    // - Triple: Win -3 (3×) / Loss or Bust +2 (2× shielded)
+    // - Free Split Hand 2: Win -1 / Loss or Bust +0
     const handWinMult = (h) => (h.isTripled ? 3 : ((h.isDoubled || h.isFreeDoubled) ? 2 : 1));
-    const handLossMult = (h) => (h.isFreeHand ? 0 : (h.isFreeDoubled ? 1 : (h.isTripled ? 3 : (h.isDoubled ? 2 : 1))));
+    const handLossMult = (h) => (h.isFreeHand ? 0 : (h.isTripled ? 2 : 1));
 
-    // Wins
-    const winHands = p.hands.filter((h) => h.outcome === 'win');
+    // Wins (skipped if Two Blackjacks / Split Sweep already resolved all split hands as Absolute =)
+    const winHands = (bjCount >= 2 && !p.overbooked) || splitSweepTriggered
+      ? []
+      : p.hands.filter((h) => h.outcome === 'win');
     if (winHands.length > 0) {
       if (p.isDealer && dealerHasNoBjWin) {
-        rel += -2;
-        parts.push('Dealer No-BJ Win (-2)');
+        const leadMult = Math.max(2, handWinMult(winHands[0]));
+        rel -= leadMult;
+        parts.push(leadMult > 2 ? `3× Dealer Win (-${leadMult})` : 'Dealer No-BJ Win (-2)');
         for (let i = 1; i < winHands.length; i++) {
           const wh = winHands[i];
           const m = handWinMult(wh);
@@ -1948,10 +2062,15 @@ export function settleRound(round, seats, forfeits = [], options = {}) {
       } else if (h.isFreeDoubled) {
         rel += 1;
         parts.push('Free Double Bust (+1)');
+      } else if (h.isTripled) {
+        rel += 2;
+        parts.push('3× Bust (+2)');
+      } else if (h.isDoubled) {
+        rel += 1;
+        parts.push('2× Bust (+1)');
       } else {
-        const m = handLossMult(h);
-        rel += m;
-        parts.push(m > 1 ? `${m}× Bust (+${m})` : 'Bust (+1)');
+        rel += 1;
+        parts.push('Bust (+1)');
       }
     });
 
@@ -1969,10 +2088,15 @@ export function settleRound(round, seats, forfeits = [], options = {}) {
           } else if (h.isFreeDoubled) {
             rel += 1;
             parts.push('Free Double Loss (+1)');
+          } else if (h.isTripled) {
+            rel += 2;
+            parts.push('3× Loss (+2)');
+          } else if (h.isDoubled) {
+            rel += 1;
+            parts.push('2× Loss (+1)');
           } else {
-            const m = handLossMult(h);
-            rel += m;
-            parts.push(m > 1 ? `${m}× Loss (+${m})` : 'Loss (+1)');
+            rel += 1;
+            parts.push('Loss (+1)');
           }
         });
         if (firstPaidIdx === -1) {
@@ -1992,10 +2116,15 @@ export function settleRound(round, seats, forfeits = [], options = {}) {
           } else if (h.isFreeDoubled) {
             rel += 1;
             parts.push('Free Double Loss (+1)');
+          } else if (h.isTripled) {
+            rel += 2;
+            parts.push('3× Loss (+2)');
+          } else if (h.isDoubled) {
+            rel += 1;
+            parts.push('2× Loss (+1)');
           } else {
-            const m = handLossMult(h);
-            rel += m;
-            parts.push(m > 1 ? `${m}× Loss (+${m})` : 'Loss (+1)');
+            rel += 1;
+            parts.push('Loss (+1)');
           }
         });
       }
@@ -2310,13 +2439,14 @@ function handStrengthRank(cards, level = 1, curse = null, variant = 'normal') {
     else if (ev.total >= 22 && ev.total <= 26) score = 14 - (ev.total - 22); // Stiff zone
     else if (ev.total === 27) score = 36;
 
-    // Pair / Sextuple potential in 3-card hand
+    // Pair / Sextuple potential in 3-card hand (3-of-a-kind OR 2-card Pair Split)
     if (level >= 1 && cards.length === 3) {
       const pair = findSplitPairIndices(cards);
       if (pair) {
         const pv = cardPointValue(cards[pair[0]].rank);
-        if (pv === 11) score = Math.max(score, 84);
-        else if (pv === 8 || pv === 9) score = Math.max(score, 66);
+        if (pv === 11 && ev.total < 29) score = Math.max(score, pair.length === 3 ? 88 : 84);
+        else if (pv === 9 && ev.total === 28) score = Math.max(score, 68);
+        else if (pv === 10 && ev.total === 28) score = Math.max(score, 68);
       }
     }
 
@@ -2336,17 +2466,17 @@ function handStrengthRank(cards, level = 1, curse = null, variant = 'normal') {
   else if (ev.total === 19) score = 82;
   else if (ev.total === 18) score = 64;
   else if (ev.isSoft) score = freebet ? (62 + (ev.total - 12) * 2.5) : (56 + (ev.total - 12) * 2);
-  else if (ev.total === 11) score = freebet ? 86 : 62;
-  else if (ev.total === 10) score = freebet ? 76 : 53;
+  else if (ev.total === 11) score = level >= 2 ? 86 : 62;
+  else if (ev.total === 10) score = level >= 2 ? 76 : 53;
   else if (ev.total === 9) score = freebet ? 62 : 38;
   else if (ev.total === 8) score = freebet ? 40 : 25;
   else if (ev.total >= 12 && ev.total <= 16) score = 12 - (ev.total - 12);
 
-  // Pair split value bonus (Freebet boosts all non-5/non-10 pairs; standard boosts A-A, 8-8, 9-9)
+  // Pair split value bonus (Freebet boosts all non-5/non-10 pairs; Standard L2+ Sweep boosts A-A and 9-9)
   if (level >= 1 && cards.length === 2 && cardPointValue(cards[0].rank) === cardPointValue(cards[1].rank)) {
     const pv = cardPointValue(cards[0].rank);
-    if (pv === 11) score = Math.max(score, freebet ? 96 : 84);
-    else if (pv === 9) score = Math.max(score, freebet ? 76 : 68);
+    if (pv === 11) score = Math.max(score, freebet ? 96 : 86);
+    else if (pv === 9) score = Math.max(score, freebet ? 76 : 72);
     else if (pv === 8) score = Math.max(score, freebet ? 68 : 62);
     else if (freebet && pv >= 2 && pv <= 7 && pv !== 5) score = Math.max(score, 66);
   }
@@ -2736,7 +2866,8 @@ export function decideBotPlayAction(round, participant, difficulty = 'medium') {
 
   // 3. Hard & Pro: Solved Torture Blackjack Strategy
   const activeSeatCount = (round.participants || []).filter((pt) => !pt.folded).length;
-  const isHeadsUpFreebet = freebet && activeSeatCount <= 2;
+  const isHeadsUp = activeSeatCount <= 2;
+  const isHeadsUpFreebet = freebet && isHeadsUp;
 
   if (canSplitHand(participant, round.level, round.variant)) {
     const pair = findSplitPairIndices(h.cards);
@@ -2744,27 +2875,68 @@ export function decideBotPlayAction(round, participant, difficulty = 'medium') {
     const avoidSplittingMadeT31 = t31 && ev.total >= 29;
     if (!avoidSplittingMadeT31) {
       if (freebet) {
-        // Dealer-22 Push (+1): no token tax on normal pushes, so Free-Split all pairs except 5-5 and 10-10!
+        // Dealer-22 Push (+1): Free-Split all pairs except 5-5 and 10-10!
         if (pv !== 10 && pv !== 5) {
           if (difficulty === 'pro') return 'split';
           if (pv === 11 || pv === 8 || pv === 9 || pv === 7 || pv === 4) return 'split';
         }
       } else if (round.level === 1) {
-        // Level 1: Never split at <= -2; at 0..+2 split only A-A; at >= +3 split all except 10-10
+        // Level 1: Never split at <= -2; at 0..+2 split A-A (and pro splits 9-9 in Normal / 9-9-10 in T31); at >= +3 split non-10s
+        if (pv === 11 && score >= 0) return 'split';
+        if (difficulty === 'pro' && !t31 && pv === 9 && score >= 1) return 'split';
         if (score >= 3 && pv !== 10) return 'split';
-        if (score >= 0 && pv === 11) return 'split';
-      } else {
-        // Level 2 & 3: Relative (+/-) scoring — split ONLY A-A (or A-A-A in T31)
+      } else if (t31) {
+        // Level 2 & 3 Torture 31: Split A-A-A & non-30/31 A-A-X, plus 9-9-10 / 10-10-8 (28) for Split Sweep (=-3)
         if (pv === 11) return 'split';
+        if (difficulty === 'pro' && ev.total === 28 && (pv === 9 || pv === 10)) return 'split';
+      } else {
+        // Level 2 & 3 Normal: Always split A-A; with Split Sweep (=-3) split 9-9 (in 3-8 max or 2-max at score >= 1) and 8-8 in Heads-Up!
+        if (pv === 11) return 'split';
+        if (difficulty === 'pro' && pv === 9 && (!isHeadsUp || score >= 1)) return 'split';
+        if (difficulty === 'pro' && isHeadsUp && pv === 8) return 'split';
       }
     }
   }
 
-  // Freebet Free Doubles (Dealer 22 Push +1): Free-Double Hard 11 and Hard 10 across all table sizes!
-  if (freebet && canDoubleDown(participant, round.level, round.variant)) {
+  // Normal & Freebet Asymmetric-Shield Doubles (Win -2 / Loss +1, L2–3):
+  // - All table sizes: Double Hard 11 and Hard 10
+  // - Heads-Up (2-max, unpressed): Pro also Doubles Hard 9 & Soft 17–19
+  if (!t31 && canDoubleDown(participant, round.level, round.variant)) {
     if (!ev.isSoft && (ev.total === 11 || ev.total === 10)) {
       if (difficulty === 'pro') return 'double';
       if (ev.total === 11 || upVal <= 9) return 'double';
+    }
+    if (!freebet && difficulty === 'pro' && isHeadsUp && !participant.pressed && score <= 1) {
+      if ((!ev.isSoft && ev.total === 9) || (ev.isSoft && ev.total >= 17 && ev.total <= 19)) {
+        return 'double';
+      }
+    }
+  }
+
+  // Torture 31 Doubles (-2 / +1 Shield) & Triples (-3 / +2 Shield, L2–3):
+  // - All table sizes (3-8 max & 2-max): Double Hard 20-21 (0 or 1 hit), plus 0-hit Soft 21 in 3-8 max
+  // - Heads-Up (2-max, unpressed) vs Dealer <= 9: Triple Soft 16-23 (0 hits, HFS-safe),
+  //   Double Hard 19-22 (0 hits) & 4-card Hard 19-21 / Soft 20-21!
+  if (t31 && !participant.pressed) {
+    if (isHeadsUp && upVal > 0 && upVal <= 9 && score <= 1) {
+      if (canTripleDown(participant, round.level, round.variant) && ev.isSoft) {
+        if (difficulty === 'pro' && ev.total >= 16 && ev.total <= 23) return 'triple';
+        if (difficulty === 'hard' && ev.total >= 19 && ev.total <= 21) return 'triple';
+      }
+    }
+    if (canDoubleDown(participant, round.level, round.variant)) {
+      if (difficulty === 'pro') {
+        if (!ev.isSoft && (ev.total === 20 || ev.total === 21)) return 'double';
+        if (isHeadsUp && upVal > 0 && upVal <= 9) {
+          if ((!ev.isSoft && (ev.total === 19 || (ev.total === 22 && h.cards.length === 3))) || (ev.isSoft && (ev.total === 20 || ev.total === 21))) {
+            return 'double';
+          }
+        } else if (!isHeadsUp && ev.isSoft && ev.total === 21 && h.cards.length === 3) {
+          return 'double';
+        }
+      } else if (difficulty === 'hard') {
+        if (!ev.isSoft && (ev.total === 21 || (isHeadsUp && ev.total === 20))) return 'double';
+      }
     }
   }
 
@@ -2969,28 +3141,34 @@ export function decideBotDealerAction(round, dealer, difficulty = 'medium') {
   }
 
   // Hard & Pro Solved Free-Play Dealer Strategy:
-  // 1. Splits (never split if Dealer already beats/ties highestExact!)
+  // 1. Splits (never split if Dealer already beats/ties highestExact or holds made 29+ in T31!)
   if (canSplitHand(dealer, round.level, round.variant)) {
     const pair = findSplitPairIndices(h.cards);
     const pv = pair ? cardPointValue(h.cards[pair[0]].rank) : cardPointValue(h.cards[0].rank);
-    if (freebet) {
-      if (pv !== 10 && pv !== 5 && (highestExact === 0 || ev.total < highestExact)) {
-        if (difficulty === 'pro') return 'split';
-        if (pv === 11 || pv === 8 || pv === 9) return 'split';
+    const avoidMadeT31 = t31 && ev.total >= 29;
+    if (!avoidMadeT31) {
+      if (freebet) {
+        if (pv !== 10 && pv !== 5 && (highestExact === 0 || ev.total < highestExact)) {
+          if (difficulty === 'pro') return 'split';
+          if (pv === 11 || pv === 8 || pv === 9) return 'split';
+        }
+      } else if (pv === 11) {
+        return 'split';
+      } else if (!t31 && difficulty === 'pro' && pv === 9 && highestExact > 18) {
+        return 'split';
       }
-    } else if (pv === 11) {
-      return 'split';
     }
   }
 
-  // Freebet Dealer Free Doubles when trailing highestExact and No-BJ Win (-2 already baked into normal win) isn't active
-  if (freebet && canDoubleDown(dealer, round.level, round.variant)) {
-    if (difficulty === 'pro' && !ev.isSoft && (ev.total === 11 || ev.total === 10)) {
-      if ((highestExact === 0 || ev.total < highestExact) && !noBjWinLive) {
+  // Asymmetric-Shield Dealer Doubles (-2 Win / +1 Loss) when trailing highestExact and No-BJ Win (-2) isn't live
+  if (!dealer.pressed && canDoubleDown(dealer, round.level, round.variant)) {
+    if (!noBjWinLive && (highestExact === 0 || ev.total < highestExact)) {
+      if (!t31 && !ev.isSoft && (ev.total === 11 || ev.total === 10)) {
+        if (difficulty === 'pro') return 'double';
+        if (ev.total === 11 && isHeadsUpFreebet) return 'double';
+      } else if (t31 && difficulty === 'pro' && !ev.isSoft && (ev.total === 20 || ev.total === 21)) {
         return 'double';
       }
-    } else if (difficulty === 'hard' && !ev.isSoft && ev.total === 11 && isHeadsUpFreebet && !noBjWinLive && (highestExact === 0 || ev.total < highestExact)) {
-      return 'double';
     }
   }
 

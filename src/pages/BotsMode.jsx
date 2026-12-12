@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, BookOpen, Check, History, LogOut, Plus, Save, Settings, Trash2, Trophy } from 'lucide-react';
+import { AlertTriangle, BookOpen, Check, History, LogOut, Plus, Save, Settings, TableProperties, Trash2, Trophy, X } from 'lucide-react';
+import RoundBreakdownTable from '@/components/poker/RoundBreakdownTable';
 import {
   BOT_DIFFICULTIES,
   assignProfiles,
@@ -260,6 +261,8 @@ export default function BotsMode() {
   const [fourColor, setFourColor] = useState(false);
   const [flash, setFlash] = useState(null);
   const [swapBothSelectingPair, setSwapBothSelectingPair] = useState(false);
+  const [openBreakdownRound, setOpenBreakdownRound] = useState(null);
+  const [modalBreakdownRound, setModalBreakdownRound] = useState(null);
 
   const sessionIdRef = useRef(null);
   const createdAtRef = useRef(null);
@@ -562,6 +565,9 @@ export default function BotsMode() {
       .map((p) => `${p.name}: ${p.triggeredForfeit.label} (+${p.triggeredForfeit.fpAwarded} FP)`);
     const entry = {
       roundNumber: settled.roundNumber,
+      level: settled.level,
+      variant: roundVariant,
+      curseCard: settled.level === 3 ? settled.curseCard : null,
       dealerName: dealerP?.name || '',
       curseLabel: settled.level === 3 && settled.curseCard ? describeCurse(settled.curseCard)?.shortLabel : null,
       heroOutcome: heroP?.scoreDeltaText || '',
@@ -572,6 +578,7 @@ export default function BotsMode() {
         name: p.name,
         isHero: p.isHero,
         isDealer: p.isDealer,
+        folded: Boolean(p.folded),
         totalsText: p.folded ? 'Folded' : formatTotals(p.hands, g.level, roundVariant),
         scoreBefore: p.scoreBefore,
         scoreAfter: p.scoreAfter,
@@ -868,11 +875,19 @@ export default function BotsMode() {
     !heroCanSplitPair &&
     canOverbookHand(heroParticipant, round.level, activeVariant)
   );
+  const heroSplitRankVal = heroCanSplitPair && heroActiveHand?.cards?.[0]
+    ? cardPointValue(heroActiveHand.cards[0].rank)
+    : 0;
+  const heroIsTenPairSplit = Boolean(
+    isFreebet &&
+    heroCanSplitPair &&
+    heroSplitRankVal === 10
+  );
   const heroIsFreeSplitLabel = Boolean(
     isFreebet &&
     heroCanSplitPair &&
     heroActiveHand?.cards?.length === 2 &&
-    cardPointValue(heroActiveHand.cards[0]) !== 10
+    heroSplitRankVal !== 10
   );
   const heroCanDouble = Boolean(
     round &&
@@ -2118,13 +2133,44 @@ export default function BotsMode() {
                           </div>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={game?.endReason ? finishEndedGame : startNextRound}
-                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm cursor-pointer whitespace-nowrap shrink-0 shadow-lg"
-                      >
-                        {game?.endReason ? 'Final Standings' : 'Next Round'}
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const latestRh = roundHistory[0] || {
+                              roundNumber: round.roundNumber,
+                              dealerName: round.participants.find((p) => p.isDealer)?.name || 'Dealer',
+                              curseLabel: round.level === 3 && round.curseCard ? describeCurse(round.curseCard)?.shortLabel : null,
+                              level: game.level,
+                              variant: activeVariant,
+                              participants: round.participants.map((p) => ({
+                                name: p.name,
+                                isHero: p.isHero,
+                                isDealer: p.isDealer,
+                                folded: Boolean(p.folded),
+                                totalsText: p.folded ? 'Folded' : formatTotals(p.hands, game.level, activeVariant),
+                                scoreBefore: p.scoreBefore,
+                                scoreAfter: p.scoreAfter,
+                                deltaText: p.scoreDeltaText,
+                                triggeredForfeit: p.triggeredForfeit,
+                              })),
+                            };
+                            setModalBreakdownRound(latestRh);
+                          }}
+                          className="px-3.5 py-2.5 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-emerald-300 font-bold text-sm cursor-pointer whitespace-nowrap shadow-md flex items-center gap-1.5"
+                          title="Open detailed scoring breakdown table for this round"
+                        >
+                          <TableProperties size={15} />
+                          Breakdown
+                        </button>
+                        <button
+                          type="button"
+                          onClick={game?.endReason ? finishEndedGame : startNextRound}
+                          className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm cursor-pointer whitespace-nowrap shrink-0 shadow-lg"
+                        >
+                          {game?.endReason ? 'Final Standings' : 'Next Round'}
+                        </button>
+                      </div>
                     </div>
                   ) : isHeroJunkTurn && isHeroPressStep ? (
                     <div className="space-y-2">
@@ -2458,7 +2504,7 @@ export default function BotsMode() {
                             title={heroIsOverbookLabel
                               ? `Overbook (P): Split non-matching cards into ${isT31 ? 'three 3-card' : 'two 2-card'} hands for +1 penalty`
                               : isT31
-                                ? 'Split (P): Split 3 equal-value cards (including different 10s) into three 3-card hands'
+                                ? 'Split (P): Split 3 equal-value cards into 3 hands, or any pair into 2 hands of 3 cards each'
                                 : isFreebet
                                   ? heroIsTenPairSplit
                                     ? 'Split (P): 10-value pairs use a standard paid split'
@@ -2478,10 +2524,10 @@ export default function BotsMode() {
                             data-action="double"
                             disabled={!heroCanDouble}
                             title={isT31
-                              ? 'Double Down (D): Deal 1 card and multiply hand stakes by 2× (allowed after 0 or 1 hit)'
+                              ? 'Double Down (D): Deal 1 card — Win scores -2, Loss/Bust is shielded at +1 (allowed after 0 or 1 hit)'
                               : isFreebet
                                 ? 'Free Double (D): Deal 1 card — Win scores -2, Loss/Bust stays +1'
-                                : 'Double Down (D): Deal 1 card and multiply hand stakes by 2×'}
+                                : 'Double Down (D): Deal 1 card — Win scores -2, Loss/Bust is shielded at +1'}
                             onClick={handleDouble}
                             className={`flex-1 py-3 rounded-xl disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap ${
                               isFreebet ? 'bg-violet-600 hover:bg-violet-500' : 'bg-cyan-600 hover:bg-cyan-500'
@@ -2495,7 +2541,7 @@ export default function BotsMode() {
                             type="button"
                             data-action="triple"
                             disabled={!heroCanTriple}
-                            title="Triple Down (T): Deal 2 cards and multiply hand stakes by 3× (0 hits only; no tripling after hit)"
+                            title="Triple Down (T): Deal 2 cards — Win scores -3, Loss/Bust is shielded at +2 (0 hits only; no tripling after hit)"
                             onClick={handleTriple}
                             className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap"
                           >
@@ -2568,15 +2614,20 @@ export default function BotsMode() {
                 ) : (
                   <div className="space-y-1.5 overflow-y-auto pr-1 flex-1">
                     {roundHistory.slice(0, 12).map((rh) => (
-                      <div key={rh.roundNumber} className="rounded-lg bg-[#19202b] border border-slate-800 px-2.5 py-1.5 space-y-0.5">
+                      <div key={rh.roundNumber} className="rounded-lg bg-[#19202b] border border-slate-800 px-2.5 py-2 space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
                           <span className="font-semibold text-slate-300">Round {rh.roundNumber}</span>
-                          <span className="tabular-nums text-emerald-300 font-bold shrink-0">
-                            {rh.heroNetText || `Score ${formatScore(rh.heroScore)}`}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setModalBreakdownRound(rh)}
+                            className="px-1.5 py-0.5 rounded bg-[#242b38] hover:bg-[#2d3748] border border-slate-700/60 text-[9px] text-emerald-300 font-semibold flex items-center gap-1 cursor-pointer"
+                            title="View scoring criteria breakdown table"
+                          >
+                            <TableProperties size={10} /> Breakdown
+                          </button>
                         </div>
-                        <div className="text-[11px] text-white/90 leading-snug break-words" title={rh.heroOutcome}>
-                          {rh.heroOutcome}
+                        <div className="text-[11px] text-emerald-300 font-bold tabular-nums">
+                          {rh.heroNetText || `Score ${formatScore(rh.heroScore)}`}
                         </div>
                         {rh.forfeits.length > 0 && (
                           <div className="text-[10px] text-rose-300 leading-snug">{rh.forfeits.join(', ')}</div>
@@ -2594,69 +2645,122 @@ export default function BotsMode() {
       {/* Round History Modal */}
       {showHistory && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowHistory(false)}>
-          <div className="bg-[#141922] border border-slate-800 rounded-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white">Round History ({roundHistory.length})</h3>
+          <div className="bg-[#141922] border border-slate-800 rounded-2xl w-full max-w-4xl max-h-[85vh] overflow-y-auto p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <History size={16} className="text-emerald-400" />
+                Round History ({roundHistory.length})
+              </h3>
               <button type="button" onClick={() => setShowHistory(false)} className="text-xs text-slate-400 hover:text-white cursor-pointer">Close</button>
             </div>
             {roundHistory.length === 0 ? (
-              <p className="text-xs text-slate-500">No rounds completed yet.</p>
+              <p className="text-xs text-slate-500 py-6 text-center">No rounds completed yet.</p>
             ) : (
               <div className="space-y-3">
-                {roundHistory.map((rh) => (
-                  <div key={rh.roundNumber} className="rounded-xl bg-[#19202b] border border-slate-800 overflow-hidden">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#141922] border-b border-slate-800 text-xs">
-                      <span className="font-bold text-white">
-                        Round {rh.roundNumber} · Dealer: {rh.dealerName}
-                        {rh.curseLabel ? <span className="ml-2 text-purple-300 font-semibold">· Curse: {rh.curseLabel}</span> : null}
-                      </span>
-                      {rh.forfeits?.length > 0 && (
-                        <span className="text-[11px] font-semibold text-rose-300">{rh.forfeits.join(' · ')}</span>
+                {roundHistory.map((rh) => {
+                  const isOpen = openBreakdownRound === rh.roundNumber;
+                  return (
+                    <div key={rh.roundNumber} className="rounded-xl bg-[#19202b] border border-slate-800 overflow-hidden">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#141922] border-b border-slate-800 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-white">
+                            Round {rh.roundNumber} · Dealer: {rh.dealerName}
+                          </span>
+                          {rh.curseLabel && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950/70 border border-purple-500/30 text-purple-300 font-semibold">
+                              Curse: {rh.curseLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {rh.forfeits?.length > 0 && (
+                            <span className="text-[11px] font-semibold text-rose-300">{rh.forfeits.join(' · ')}</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setOpenBreakdownRound(isOpen ? null : rh.roundNumber)}
+                            className="px-2 py-1 rounded-lg bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 flex items-center gap-1 cursor-pointer transition-colors shadow-sm"
+                            title="Toggle scoring criteria breakdown table"
+                          >
+                            <TableProperties size={12} />
+                            {isOpen ? 'Hide Breakdown' : 'Breakdown'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Front view: only change in score and new score */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-2.5 bg-[#121620]">
+                        {(rh.participants || []).map((p, idx) => {
+                          const net = (p.scoreAfter ?? 0) - (p.scoreBefore ?? 0);
+                          const changeText = p.folded
+                            ? '0 (Fold)'
+                            : net > 0
+                              ? `+${net}`
+                              : `${net}`;
+                          const changeColor = p.folded
+                            ? 'text-slate-400'
+                            : net < 0
+                              ? 'text-emerald-400'
+                              : net > 0
+                                ? 'text-rose-300'
+                                : 'text-slate-300';
+                          return (
+                            <div key={idx} className="rounded bg-[#0d1016] px-2.5 py-1.5 flex items-center justify-between gap-2 border border-slate-800/60">
+                              <span className="truncate text-slate-300 font-medium">
+                                {p.name}
+                                {p.isDealer && <span className="ml-1 text-[9px] text-amber-300 font-bold">(D)</span>}
+                                {p.isHero && <span className="ml-1 text-[9px] text-emerald-400 font-semibold">(You)</span>}
+                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                                <span className={`font-bold ${changeColor}`}>{changeText}</span>
+                                <span className="text-slate-500 text-[10px]">→</span>
+                                <span className="font-bold text-amber-300">Score {formatScore(p.scoreAfter)}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Breakdown Table */}
+                      {isOpen && (
+                        <div className="p-3 border-t border-slate-800 bg-[#0b0e14]">
+                          <RoundBreakdownTable round={rh} />
+                        </div>
                       )}
                     </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-[11px] text-left">
-                        <thead className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-800/70">
-                          <tr>
-                            <th className="py-1.5 px-3">Player</th>
-                            <th className="py-1.5 px-2">Hand</th>
-                            <th className="py-1.5 px-2">Details</th>
-                            <th className="py-1.5 px-3 text-right">Score</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/50">
-                          {rh.participants.map((p, idx) => {
-                            const net = (p.scoreAfter ?? 0) - (p.scoreBefore ?? 0);
-                            const netText = p.scoreBefore !== undefined && p.scoreAfter !== undefined
-                              ? `${formatScore(p.scoreBefore)} → ${formatScore(p.scoreAfter)} (${net > 0 ? `+${net}` : net})`
-                              : formatScore(p.scoreAfter);
-                            return (
-                              <tr key={idx} className="bg-[#11151d]/60">
-                                <td className="py-1.5 px-3 font-semibold text-white whitespace-nowrap">
-                                  {p.name}
-                                  {p.isDealer && <span className="ml-1 text-[9px] text-amber-300 font-bold">(D)</span>}
-                                  {p.isHero && <span className="ml-1 text-[9px] text-emerald-400 font-semibold">(You)</span>}
-                                </td>
-                                <td className="py-1.5 px-2 text-slate-300 tabular-nums whitespace-nowrap">
-                                  {p.totalsText || '—'}
-                                </td>
-                                <td className="py-1.5 px-2 text-slate-300 leading-snug break-words">
-                                  {p.deltaText || '—'}
-                                </td>
-                                <td className="py-1.5 px-3 text-right tabular-nums font-bold text-amber-300 whitespace-nowrap">
-                                  {netText}
-                                  {p.triggeredForfeit ? <span className="ml-1 text-rose-300">(+{p.triggeredForfeit.fpAwarded} FP)</span> : null}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Standalone Round Breakdown Modal (triggered from sidebar or table end) */}
+      {modalBreakdownRound && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setModalBreakdownRound(null)}>
+          <div className="bg-[#141922] border border-slate-800 rounded-2xl w-full max-w-4xl max-h-[85vh] overflow-y-auto p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <TableProperties size={16} className="text-emerald-400" />
+                  Round {modalBreakdownRound.roundNumber} Scoring Breakdown
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Dealer: {modalBreakdownRound.dealerName || 'Dealer'} · Level {modalBreakdownRound.level ?? game?.level}
+                  {modalBreakdownRound.curseLabel && <span className="ml-2 text-purple-300 font-semibold">· Curse: {modalBreakdownRound.curseLabel}</span>}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalBreakdownRound(null)}
+                className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <RoundBreakdownTable round={modalBreakdownRound} />
           </div>
         </div>
       )}
@@ -2675,14 +2779,14 @@ export default function BotsMode() {
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 text-xs text-emerald-100 space-y-1 leading-relaxed">
                 <div className="font-bold text-emerald-300 uppercase tracking-wider text-[10px]">Torture 31 Overrides</div>
                 <p><strong>Target 31 &amp; 3-Card Deal:</strong> Bust above 31. Start with 3 cards (Level 0 Dealer: 2 up, 1 down). <strong>Blackjack (A-10-10)</strong> is an <strong>Ace + any two 10-value cards (10, J, Q, or K)</strong>; any other 31 (such as A-A-9 or 4+-card 31) is a regular 31 and <strong>loses to a Blackjack</strong>.</p>
-                <p><strong>S27 Dealer &amp; 3-Hand Splits:</strong> Dealer plays S27 in Levels 0–1. Standard Split requires <strong>all 3 starting cards to have the same value</strong> (including different 10-value cards like K-Q-10; having only 2 matching cards cannot split). Splitting or Overbooking keeps all 3 initial cards hidden (face down in Levels 1–3) across <strong>3 separate hands</strong> with 2 face-up cards dealt per hand (3 total each). Levels 2–3 feature <strong>Double Down (D)</strong> (+1 card, 2&times; stakes, allowed after 0 or 1 hit), <strong>Triple Down (T)</strong> (+2 cards, 3&times; stakes, 0 hits only; 6&times; with Press), and mandatory <strong>Sextuple Splits</strong> (2 three-of-a-kinds or 3 pairs into 6 hands).</p>
+                <p><strong>S27 Dealer &amp; Splits:</strong> Dealer plays S27 in Levels 0–1. Standard Split allows <strong>any pair to split into two 3-card hands</strong> (Hand 1 keeps paired card #1 + 3rd card + 1 new card; Hand 2 keeps paired card #2 + 2 new cards), or <strong>3 equal-value cards to split into three 3-card hands</strong> (all initial base cards stay face down in Levels 1–3, with 2 face-up cards per hand). Winning both split hands scores <strong>Split Sweep (=-3)</strong>; winning all 3 hands scores <strong>Triple Split Sweep (=-4, Breakthrough)</strong>. Levels 2–3 feature <strong>Double Down (D)</strong> (+1 card; Win -2, Loss/Bust shielded at +1; allowed after 0 or 1 hit), <strong>Triple Down (T)</strong> (+2 cards; Win -3, Loss/Bust shielded at +2; 0 hits only; 6&times; win / 4&times; loss with Press), and mandatory <strong>Sextuple Splits</strong> (2 three-of-a-kinds or 3 pairs into 6 hands).</p>
                 <p><strong>Junk &amp; Play Shortcuts:</strong> Swap with <strong>1–3</strong> in L1 (<strong>Space</strong>/<strong>D</strong> Pass, <strong>F</strong> Fold). In L2–3, 1-card seats first press <strong>1/2</strong> to inspect Junk A/B, then <strong>1–3</strong> = A&harr;1–3, <strong>4–6</strong> = B&harr;1–3, <strong>Switch Both [B]</strong> &rarr; <strong>1</strong> (1&amp;2), <strong>2</strong> (1&amp;3), or <strong>3</strong> (2&amp;3), <strong>Space</strong> Pass, <strong>F</strong> Fold; Upcard uses <strong>1–3</strong>. Standard Blackjack scoring applies (<strong>=-1</strong> in L0, <strong>=-2</strong> in L1, <strong>Sole BJ -3 / BJ -2 / Two+ BJs =-4</strong> in L2–3).</p>
               </div>
             )}
             {isFreebet && (
               <div className="rounded-xl border border-violet-500/40 bg-violet-950/25 p-3 text-xs text-violet-100 space-y-1 leading-relaxed">
                 <div className="font-bold text-violet-300 uppercase tracking-wider text-[10px]">Torture Freebet Overrides (Levels 2–3 Only)</div>
-                <p><strong>Free Splits (All Pairs Except 10s):</strong> Pairs from <strong>2-2 through 9-9 and A-A</strong> split for free—Hand 1 plays at normal stakes (<strong>Win -1</strong>, <strong>Loss/Bust +1</strong>), while Hand 2 is <strong>Free</strong> (<strong>Win -1</strong>, <strong>BJ -2/-3</strong>, <strong>Loss +0</strong>, <strong>Bust +0</strong>), so losing both hands scores <strong>+1</strong> total. Splitting <strong>10-10</strong> uses a standard paid split.</p>
+                <p><strong>Free Splits (All Pairs Except Any 10s):</strong> Pairs from <strong>2-2 through 9-9 and A-A</strong> split for free—Hand 1 plays at normal stakes (<strong>Win -1</strong>, <strong>Loss/Bust +1</strong>), while Hand 2 is <strong>Free</strong> (<strong>Win -1</strong>, <strong>BJ -2/-3</strong>, <strong>Loss +0</strong>, <strong>Bust +0</strong>), so losing both hands scores <strong>+1</strong> total. Similar to casino Free Bet Blackjack, splitting any 10-value cards (including <strong>10-10, J-J, Q-Q, K-K, and mixed 10s like K-Q</strong>) is <strong>not free</strong> and requires a standard paid split. Winning both hands scores <strong>Split Sweep (=-3)</strong>.</p>
                 <p><strong>Free Double Down (D):</strong> All doubles are free—winning scores <strong>-2</strong>, while losing or busting scores <strong>+1</strong> as normal (or <strong>Lose No-BJ Dealer +2</strong> if applicable).</p>
                 <p><strong>Dealer 22 Push (+1):</strong> If and only if the Dealer busts on exact <strong>22</strong>, all non-busted, non-Blackjack player hands push and score <strong>+1</strong>. When the Dealer does not land on 22, middle pushes stay <strong>+0</strong>.</p>
               </div>
@@ -2697,8 +2801,8 @@ export default function BotsMode() {
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
                 <p><strong>Fresh Deck &amp; Junk Chain:</strong> Reshuffles a fresh 52-card deck every round (within-round reads only). On your Junk turn, view your cards and the Junk Card (unless Junk-Blind), then swap (<strong>[1]–[{isT31 ? '3' : '2'}]</strong>), Pass (<strong>Space</strong>/<strong>D</strong>), or Fold (<strong>F</strong>).</p>
                 <p><strong>Fold &amp; Junk-Blind:</strong> Folding exits at <strong>0 change</strong> (bypasses scoring), leaves the Junk Card unchanged, and never reveals your cards. Folding makes you <strong>Junk-Blind</strong> next round (no inspecting Junk Cards for 1 turn). You cannot fold with a negative score, as Dealer, or as the last active player.</p>
-                <p><strong>Play &amp; {isT31 ? 'S27' : 'S17'} Dealer:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), or Split {isT31 ? '3 equal-value cards' : 'equal-value pairs'} (<strong>P</strong>). All initial split base cards stay hidden and busting a split only reveals that busted split hand. Natural Blackjacks skip Junk Chain and play automatically. Dealer plays <strong>{isT31 ? 'S27' : 'S17'}</strong>.</p>
-                <p><strong>Scoring (= first, then +/-):</strong> Blackjack <strong>=-2</strong>, Win (sole or tied highest non-busted hand) <strong>=-1 per win</strong>, Push <strong>=0</strong>, Loss (sole or <strong>tied lowest</strong> non-busted hand, when below highest) <strong>+1</strong>, Bust <strong>+1</strong>.</p>
+                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), or Split {isT31 ? 'any pair or 3 equal-value cards' : 'equal-value pairs'} (<strong>P</strong>). All initial split base cards stay hidden and busting a split only reveals that busted split hand. Winning both split hands awards <strong>Split Sweep (=-3)</strong>. Natural Blackjacks skip Junk Chain and play automatically. Dealer plays <strong>{isT31 ? 'S27' : 'S17'}</strong>.</p>
+                <p><strong>Scoring (= first, then +/-):</strong> Blackjack <strong>=-2</strong>, Split Sweep <strong>=-3</strong>, Win (sole or tied highest non-busted hand) <strong>=-1 per win</strong>, Push <strong>=0</strong>, Loss (sole or <strong>tied lowest</strong> non-busted hand, when below highest) <strong>+1</strong>, Bust <strong>+1</strong>.</p>
                 <p><strong>Standings &amp; Forfeits:</strong> Ranked by lowest <strong>Current Score + FP</strong> sum (lower FP breaks ties). Crossing LFS arms a forfeit; returning to &le;0 triggers the highest forfeit tier crossed during that stretch and adds its FP (Tier 1 = 1 FP, Tier 2 = 2 FP, Tier 3 = 3 FP, added cumulatively).</p>
               </div>
             ) : game.level === 2 ? (
@@ -2706,16 +2810,16 @@ export default function BotsMode() {
                 <p><strong>Fresh Deck &amp; Fold / Junk-Blind:</strong> Reshuffles a fresh 52-card deck every round. On your Junk turn, after viewing your cards and Junk Card (unless Junk-Blind), you may Fold (<strong>F</strong>) for 0 change, keeping your cards hidden and passing Junk unchanged. Folding makes you <strong>Junk-Blind</strong> next round (never applies to Dealer).</p>
                 <p><strong>Positions &amp; Hand Exposure:</strong> Backward from Dealer (<strong>D / BTN</strong>): <strong>CO</strong> (2nd), <strong>HJ</strong> (3rd), <strong>LJ</strong> (4th), <strong>UTG</strong> (5th), <strong>-1 / -2 / -3</strong>. Only these positions expose 1 upcard (choosing Card 1–{isT31 ? '3' : '2'} after their Junk action): <strong>2–4 max:</strong> BTN; <strong>5–6 max:</strong> BTN, CO; <strong>7–8 max:</strong> BTN, CO, HJ. All other seats keep starting cards secret.</p>
                 <p><strong>Junk Chain Inspection:</strong> <strong>2–4 max:</strong> BTN sees both Junk Cards (2), others see 1; <strong>5–6 max:</strong> BTN &amp; CO see 2, others see 1; <strong>7–8 max:</strong> BTN, CO &amp; HJ see 2, others see 1. 1-card seats first press <strong>[1]</strong>/<strong>[2]</strong> to inspect A/B, then swap (<strong>{isT31 ? '[1–6]' : '[1–4]'}</strong>), <strong>Switch Both [B]</strong>, or <strong>Pass [Space]</strong>. Touch-Move: touching an uninspected card swaps blindly.</p>
-                <p><strong>Play &amp; {isT31 ? 'Sextuple' : 'Quad'} Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), Split (<strong>P</strong>), Double Down (<strong>D</strong>{isT31 ? ', 0 or 1 hit' : ''}){isT31 ? ', Triple Down (T, 0 hits only)' : ''}. Busting a split only reveals the split hand you busted on. Dealer has free play. {isT31 ? '2 three-of-a-kinds or 3 pairs triggers a mandatory 6-hand Sextuple Split' : '4 of a kind / 2 pairs triggers a mandatory 4-hand Quad Split'} vs Dealer.</p>
-                <p><strong>Scoring (Abs = then Rel +/-):</strong> Two+ Blackjacks <strong>=-4 (Breakthrough)</strong>, Sole BJ <strong>-3</strong>, BJ <strong>-2</strong>, Push +0, Win (<strong>-1 / {isT31 ? '2× -2, 3× -3' : '2× -2'} / Dealer -2</strong>), Loss (<strong>+1 / {isT31 ? '2× +2, 3× +3' : '2× +2'} / vs Dealer +2</strong>), Bust (<strong>+1 / {isT31 ? '2× +2, 3× +3' : '2× +2'}</strong>).</p>
+                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), Split (<strong>P</strong>), Double Down (<strong>D</strong>{isT31 ? ', 0 or 1 hit' : ''}){isT31 ? ', Triple Down (T, 0 hits only)' : ''}. Busting a split only reveals the split hand you busted on. Dealer has free play. {isT31 ? '2 three-of-a-kinds or 3 pairs triggers a mandatory 6-hand Sextuple Split' : '4 of a kind / 2 pairs triggers a mandatory 4-hand Quad Split'} vs Dealer.</p>
+                <p><strong>Scoring (Abs = then Rel +/-):</strong> Two+ Blackjacks <strong>=-4 (Breakthrough)</strong>, Triple Split Sweep <strong>=-4 (Breakthrough)</strong>, Split Sweep <strong>=-3</strong>, Sole BJ <strong>-3</strong>, BJ <strong>-2</strong>, Push +0, Win (<strong>-1 / {isT31 ? '2× -2, 3× -3' : '2× -2'} / Dealer -2</strong>), Loss/Bust (<strong>+1 / Double Loss &amp; Bust shielded at +1 / Triple Loss &amp; Bust shielded at +2 / vs Dealer +2</strong>).</p>
                 <p><strong>Negative Floor Limit (-3) &amp; HFS:</strong> -3 limits how negative scores can go unless lowered by a Breakthrough. Reaching HFS immediately triggers the Highest Forfeit, adds its tier FP cumulatively, and resets score to 0. Ranked by lowest <strong>FP</strong> first, then <strong>Score</strong>.</p>
               </div>
             ) : (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                <p><strong>Level 3 — Presses, Overbooking &amp; Table Curses:</strong> Retains all Level 2 rules (2-Card Junk Chain, Positional Exposure, {isT31 ? 'Sextuple' : 'Quad'} Splits, Negative Floor -3, Breakthroughs, HFS) plus three new layers.</p>
+                <p><strong>Level 3 — Presses, Overbooking &amp; Table Curses:</strong> Retains all Level 2 rules (2-Card Junk Chain, Positional Exposure, {isT31 ? 'Sextuple' : 'Quad'} Splits, Split Sweep, Negative Floor -3, Breakthroughs, HFS) plus three new layers.</p>
                 <p><strong>The Table Curse:</strong> Flipped before dealing (shuffled back in). <strong>♠ Spades:</strong> Rank Penalty (+1 per matching rank held). <strong>♥ Hearts:</strong> Rank Bonus (-1 per matching rank held). <strong>♦ Diamonds:</strong> Suit Penalty (+1 per ♦ held). <strong>♣ Clubs:</strong> Pushing costs +1 instead of +0.</p>
-                <p><strong>The Press ([P]):</strong> Turn order goes seat-by-seat (<strong>Press &rarr; Junk Chain</strong>). On your turn, peek Card 1 and declare <strong>Press [P]</strong> or <strong>No Press [Space]</strong> before seeing the rest of your hand or entering Junk Chain (Dealer <strong>D</strong> acts last). Doubles all Relative (+/-) modifiers (blocked at &le;-3, voided if you Fold; Absolute =, Overbook +1, and Curses are not doubled).</p>
-                <p><strong>Overbooking (Overbook [P]):</strong> Non-Dealer Players can split {isT31 ? 'starting hands without 3 equal-value cards' : 'unequal-value cards'} via <strong>Overbook (P)</strong> for a <strong>+1</strong> penalty ({isT31 ? 'all 3 cards equal in value' : 'equal-value cards'}, including different 10s, use free <strong>Split (P)</strong>). Cannot manually resplit; only a forced {isT31 ? 'Sextuple' : 'Quad'} Split triggers past {isT31 ? '3' : '2'} hands. Overbook hands cannot claim Two Blackjacks (=-4).</p>
+                <p><strong>The Press ([P]):</strong> Turn order goes seat-by-seat (<strong>Press &rarr; Junk Chain</strong>). On your turn, peek Card 1 and declare <strong>Press [P]</strong> or <strong>No Press [Space]</strong> before seeing the rest of your hand or entering Junk Chain (Dealer <strong>D</strong> acts last). Doubles all Relative (+/-) modifiers (blocked at &le;-3, voided if you Fold; Absolute =, Overbook +1, and Curses are not doubled; Double Loss/Bust doubles from shielded +1 to +2; Triple Loss/Bust doubles from shielded +2 to +4).</p>
+                <p><strong>Overbooking (Overbook [P]):</strong> Non-Dealer Players can split {isT31 ? 'starting hands without matching cards' : 'unequal-value cards'} via <strong>Overbook (P)</strong> for a <strong>+1</strong> penalty ({isT31 ? 'matching pairs or 3 equal-value cards' : 'equal-value cards'}, including different 10s, use free <strong>Split (P)</strong>). Cannot manually resplit; only a forced {isT31 ? 'Sextuple' : 'Quad'} Split triggers past {isT31 ? '3' : '2'} hands. Overbook hands cannot claim Two Blackjacks (=-4) or Split Sweep (=-3).</p>
                 <div className="overflow-x-auto rounded-lg border border-slate-800">
                   <table className="w-full text-[11px] text-left">
                     <thead className="bg-[#19202b] text-slate-300">
@@ -2726,10 +2830,10 @@ export default function BotsMode() {
                     </thead>
                     <tbody className="divide-y divide-slate-800/70">
                       <tr><td className="py-1 px-2">Fold</td><td className="py-1 px-2 font-semibold text-slate-200">0 (bypasses scoring; voids Press)</td></tr>
-                      <tr><td className="py-1 px-2">Absolute (=)</td><td className="py-1 px-2 font-semibold text-amber-300">{isT31 ? 'Sextuple Split (=L-W / -5 / -7 / -8 / Freefall), Two+ BJs (=-4, non-Overbook)' : 'Quad Split (=L-W / -5 / -7 / -8 / Freefall), Two BJs (=-4, non-Overbook)'}</td></tr>
-                      <tr><td className="py-1 px-2">Relative (+/-)</td><td className="py-1 px-2 font-semibold text-emerald-300">{isT31 ? 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2, 3× -3), Push +0, Loss/Bust +1 (2× +2, 3× +3), vs No-BJ D +2' : 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2), Push +0, Loss/Bust +1 (2× +2), vs No-BJ D +2'}</td></tr>
-                      <tr><td className="py-1 px-2">Press</td><td className="py-1 px-2 font-semibold text-fuchsia-300">2× Relative (+/-) only (blocked at &le;-3)</td></tr>
-                      <tr><td className="py-1 px-2">Overbook</td><td className="py-1 px-2 font-semibold text-amber-300">+1 penalty (non-Dealer)</td></tr>
+                      <tr><td className="py-1 px-2">Absolute (=)</td><td className="py-1 px-2 font-semibold text-amber-300">{isT31 ? 'Sextuple Split (=L-W / -5 / -7 / -8 / Freefall), Two+ BJs / Triple Split Sweep (=-4 Breakthrough), Split Sweep (=-3, non-Overbook)' : 'Quad Split (=L-W / -5 / -7 / -8 / Freefall), Two BJs (=-4 Breakthrough), Split Sweep (=-3, non-Overbook)'}</td></tr>
+                      <tr><td className="py-1 px-2">Relative (+/-)</td><td className="py-1 px-2 font-semibold text-emerald-300">{isT31 ? 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2, 3× -3), Push +0, Loss/Bust +1 (2× Double shielded +1, 3× Triple shielded +2), vs No-BJ D +2' : 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2), Push +0, Loss/Bust +1 (2× Double shielded +1), vs No-BJ D +2'}</td></tr>
+                      <tr><td className="py-1 px-2">Press</td><td className="py-1 px-2 font-semibold text-fuchsia-300">2× Relative (+/-) only (blocked at &le;-3; Double Loss/Bust &rarr; +2, Triple Loss/Bust &rarr; +4)</td></tr>
+                      <tr><td className="py-1 px-2">Overbook</td><td className="py-1 px-2 font-semibold text-amber-300">+1 penalty (non-Dealer; ineligible for =-4 or =-3 sweeps)</td></tr>
                       <tr><td className="py-1 px-2">Table Curse</td><td className="py-1 px-2 font-semibold text-purple-300">♠ +1/rank, ♥ -1/rank, ♦ +1/♦, ♣ Push +1</td></tr>
                       <tr><td className="py-1 px-2">Floor &amp; FP</td><td className="py-1 px-2 font-semibold text-cyan-300">Clamp -3 / Temp Floor; HFS =0 &amp; cumulative FP</td></tr>
                     </tbody>

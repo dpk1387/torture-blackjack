@@ -23,11 +23,14 @@ Alongside standard **Torture Blackjack**, Play Bots features two standalone vari
 
 ### 1.2 Splits, Sextuple Splits, Doubles & Triples
 
-- **Standard Split (3 Hands):** Eligible **only when all 3 starting cards share the same value** (for example, `7-7-7` or `K-Q-10`; holding only 2 matching cards such as `7-7-2` cannot split). All 3 initial split cards stay face down (in Levels 1–3) across **3 separate hands**, each receiving **2 additional face-up cards** (`9` cards dealt total across the 3 hands). Busting a split hand reveals only that busted hand.
+- **Standard Splits (Pair & 3-of-a-Kind):**
+  - **Pair Split (2 Hands):** Any starting hand holding **any matching pair** (e.g., `8-8-2`, `A-A-6`, `K-Q-5`, excluding Natural Blackjacks `A-10-10`) may split into **two 3-card hands**: Hand 1 keeps paired card #1 + the unpaired 3rd card + 1 newly dealt card; Hand 2 keeps paired card #2 + 2 newly dealt cards. Base cards stay face down in Levels 1–3, with new cards dealt face up.
+  - **3-of-a-Kind Split (3 Hands):** Starting hands where **all 3 cards share the same point value** (e.g., `7-7-7` or `K-Q-10`) split into **three 3-card hands** (`2` face-up cards dealt per hand; `9` cards dealt total).
+  - **Split Sweep (`=-3`) & Triple Split Sweep (`=-4`):** Winning both hands of a 2-hand split awards **Split Sweep (`=-3`)** (resets score to `-3`, or preserves any deeper active Temporary Floor). Winning all 3 hands of a 3-of-a-kind split awards **Triple Split Sweep (`=-4`)**, triggering a **Breakthrough** and lowering your active Temporary Floor to `-4`.
 - **Sextuple Split *(Levels 2–3, replaces Quad Split)*:** Mandatory when holding **2 three-of-a-kinds** (e.g., `4-4-4` + `2-2-2`) or **3 pairs** (e.g., `7-7` + `5-5` + `2-2`) across `6` cards. The Dealer deals `2` face-down cards to each of the **6 separate hands**, competing strictly against the Dealer (`True Sweep (6-0-0) =-5`, `Apex (6× 31) =-7`, `God (6× BJ) =-8`, `Freefall (0-0-6) =max(LFS, previous score + 3)`, or `=(Losses - Wins)`).
-- **Double Down (`D`) *(Levels 2–3)*:** Available on an initial 3-card hand, after a standard Split, or **after exactly 1 hit** (unavailable on Sextuple Splits). Deals **1 face-up card** and multiplies that hand's Win (`-2`), Loss (`+2`), or Bust (`+2`) by `2×` (`Push +0`). Stacks with **Press** in Level 3 to `4×`.
-- **Triple Down (`T`) *(Levels 2–3)*:** Available on an initial 3-card hand or immediately after a standard Split with **0 hits only** (unavailable after hitting or on Sextuple Splits). Deals **2 face-up cards** and multiplies that hand's Win (`-3`), Loss (`+3`), or Bust (`+3`) by `3×` (`Push +0`). Stacks with **Press** in Level 3 to `6×`.
-- **Level 3 Overbooking (`+1`):** A non-Dealer Player whose 3 starting cards do not all share the same value may **Overbook (`P`)** for a `+1` penalty, splitting all 3 cards face down into **3 separate 3-card hands** (`2` face-up cards dealt per hand). No manual resplits; ineligible for `Two Blackjacks (=-4)`.
+- **Double Down (`D`) *(Levels 2–3)*:** Available on an initial 3-card hand, after a standard Split, or **after exactly 1 hit** (unavailable on Sextuple Splits). Deals **1 face-up card** with an **Asymmetric Loss Shield**: winning scores **`-2`** (`2×`), a doubled Push stays **`+0`**, and **Loss or Bust is shielded at `+1`** (only `1×`). Stacks with **Press** in Level 3 to `-4` Win / `+2` Loss.
+- **Triple Down (`T`) *(Levels 2–3)*:** Available on an initial 3-card hand or immediately after a standard Split with **0 hits only** (unavailable after hitting or on Sextuple Splits). Deals **2 face-up cards** with an **Asymmetric Loss Shield**: winning scores **`-3`** (`3×`), a tripled Push stays **`+0`**, and **Loss or Bust is shielded at `+2`** (only `2×`). Stacks with **Press** in Level 3 to `-6` Win / `+4` Loss.
+- **Level 3 Overbooking (`+1`):** A non-Dealer Player whose 3 starting cards have all distinct point values may **Overbook (`P`)** for a `+1` penalty, splitting all 3 cards face down into **3 separate 3-card hands** (`2` face-up cards dealt per hand). No manual resplits; ineligible for `Two Blackjacks (=-4)`, `Triple Split Sweep (=-4)`, or `Split Sweep (=-3)`.
 - **Junk Chain & Controls:** Players swap with any of their **3 starting cards** (`1–3` in Level 1; in Levels 2–3, 1-card readers first press `1`/`2` to look at Junk `A`/`B`, then `1–3` swaps `A` with Cards `1–3` and `4–6` swaps `B` with Cards `1–3`). Pressing **Switch Both (`B`)** opens the pair picker (`1` = `1 & 2`, `2` = `1 & 3`, `3` = `2 & 3`, `Space`/`Esc`/`B` = cancel). Exposing seats choose Card `1`, `2`, or `3` as their Upcard (`1–3`).
 
 ### 1.3 Torture 31 Solved Strategy (Levels 0–3)
@@ -49,11 +52,17 @@ Because the Dealer stops on `27+` (`S27`) and ties reset to `=0`, Level 0 Surviv
 #### Levels 1–3 Multi-Player Adjustments, Splits & Doubles/Triples
 
 - **Hit Hard 27 in Levels 1–3:** Unlike Level 0 head-to-head `S27`, multi-player 3-card Junk Chain tables regularly reach `28–31` and `A-10-10` Blackjacks. **Hit Hard 27** (`A, 2, 3, 4` = `30.8%` make `28–31`, outperforming standing by `0.15–0.30` pts per match), stopping on `27` only at the `-3` Floor or when a visible `22–26` hand sits strictly below you. **Always Stand Hard 28+** in Levels 2–3 (and in Level 1 at `S >= 0`; hit `Hard 28` in Level 1 only at `S <= -2`).
-- **Avoid Double (`2×`) and Triple Down (`3×`):** Because 3 starting cards offer multi-hit paths to `29–31`, locking into 1 or 2 blind cards against a 3-card Junk field loses massive expected value:
-  - **Triple Down `13–21` (`3×`):** `+1.27` to `+2.15` vs. `+0.07` to `+0.57` hitting (`+1.10` to `+1.65` pts worse).
-  - **Double Down `18–23` (`2×`):** `+0.16` to `+1.07` vs. `+0.02` to `+0.46` hitting (`+0.14` to `+0.61` pts worse).
-  - **Double Down `Soft 20–23` (`2×`):** `+0.18` to `+0.96` vs. `+0.02` to `+0.42` hitting (`+0.16` to `+0.54` pts worse).
-- **Split Strictly `A-A-A` (`3` Hands) in Levels 2–3:** Splitting `A-A-A` launches 3 shots at `A-10-10` Blackjack (`-2` / `-3` / `=-4`). **Never split `3× 2` through `3× 10`**—in particular, keeping `10-10-10` (`30`) averages `-0.26` vs. `+0.65` splitting across 3 hands (`0.91` pt swing). *(In Level 1 only, split `2-2-2..9-9-9` when `S >= +3`.)*
+- **Double Down (`-2 / +1`) & Triple Down (`-3 / +2`) Solved Strategy *(Levels 2–3)*:**
+  - **All Table Sizes (3–8 Seats & Heads-Up):** With the shielded loss at `+1`, **Double Hard 20** (`+0.118` vs `+0.166` hit) and **Hard 21** (`-0.129` vs `+0.054` hit) across all seats (both 0-hit and 1-hit hands), plus 0-hit **Soft 21** in 3–8 seat games (`-0.131` vs `-0.094` hit). Never Triple in 3–8 seat games.
+  - **Heads-Up (`2-max`, Unpressed):** Double **Hard 20–21** vs ALL Dealer upcards. Whenever the Dealer exposes `<= 9` (guaranteeing zero `10`s and zero `A`s), play aggressively at safe Forfeit margins (`S <= 1`):
+    - **Triple Down (`-3 / +2`, `0` Hits Only):** **Triple `Soft 16–23`** (`S16`: `+0.03` vs. `+0.47` hit; `S18`: `-0.17` vs. `+0.49`; `S20`: `-0.42` vs. `+0.04`; `S21`: `-0.39` vs. `-0.19`; `S22`: `+0.18` vs. `+0.31`). Always Hit `Soft 24+` and never Triple Hard hands.
+    - **Double Down (`-2 / +1`):** Also Double **Hard 19**, 0-hit **Hard 22**, and 4-card **Soft 20–21**.
+  - **Free-Play Dealer:** As the Free-Play Dealer, Double **Hard 20 and Hard 21** when trailing `highestExact` and `Dealer No-BJ Win` is not live.
+- **Pair & 3-of-a-Kind Splits (Split Sweep `=-3` / `=-4`):**
+  - **Split `A-A-A` (`3` Hands):** Averages `-0.135` split vs `+0.040` kept, hunting `A-10-10` and `Triple Split Sweep (=-4, Breakthrough)`.
+  - **Split `A-A-X` (`2` Hands):** Split any pair of Aces with a 3rd non-Ace (except `A-A-8` and `A-A-9` which already make made `30`/`31`). E.g., `A-A-10` (`22`): `-0.672` split vs `+0.196` hit (`-0.868` pt advantage!).
+  - **Split `9-9-10` and `10-10-8` (`28`):** Splitting `9-9-10` (`+0.664` split vs `+0.797` stand) and `10-10-8` (`+0.640` split vs `+0.816` stand) captures massive value through `Split Sweep (=-3)`.
+  - Never split low pairs without Aces or `9-9`/`10-10` on `28`. *(In Level 1 only, split `2-2-2..9-9-9` when `S >= +3`.)*
 - **Never Overbook (`+1`):** Splitting 3 unequal cards into 3 hands at a `+1` fee loses across every hand class; **Fold (`0`)** hopeless `24–26` stiffs instead.
 - **Level 3 `Card 1` Press Filter:** `Card 1 = 10` loses `+0.16` to `+0.39` EV when Pressed. `Card 1 = A` only profits under two Table Curses:
 
@@ -77,9 +86,10 @@ Because the Dealer stops on `27+` (`S27`) and ties reset to `=0`, Level 0 Surviv
   - **Hand 1** plays at normal paid stakes (`Win -1`, `Blackjack -2/-3`, `Loss +1`, `Bust +1`, or `Lose to No-BJ Dealer +2`).
   - **Hand 2** is a **Free Hand** (`Win -1`, `Blackjack -2/-3`, **`Loss +0`**, **`Bust +0`**)—so losing both split hands scores only `+1` total instead of `+2`.
   - **10-Value Pairs (`10-10`, `K-Q`, `J-10`, etc.):** Cannot Free Split. Splitting a `10`-pair uses a **standard paid split** (`Loss/Bust +1` on both hands).
+  - **Split Sweep (`=-3`):** Winning both split hands (`2-0`, whether Free Split or standard paid split) awards **Split Sweep (`=-3`)**, resetting score to `-3` (or preserving any deeper active Temporary Floor).
 - **Free Double Down (`Free Double`):**
   - Every **Double Down** (initial 2-card hand or DAS, for Players or Free-Play Dealer) is free.
-  - Winning a Free Double scores **`-2`** (multiplied to `-4` on Press), whereas losing or busting scores only **`+1`** as normal (or `Lose to No-BJ Dealer +2` if applicable).
+  - Winning a Free Double scores **`-2`** (multiplied to `-4` on Press), whereas losing or busting is shielded at **`+1`** (only `1×`, or `Lose to No-BJ Dealer +2` if applicable).
 - **Dealer 22 Push (`Push +1` to All Players):**
   - If and only if the **Dealer** busts out with exact **`22`**, **all remaining live (non-busted, non-Blackjack) player hands push and score `+1`** (`Dealer 22 Push +1`).
   - When the Dealer does **not** land on `22`, normal middle pushes remain **`+0`** for everyone (even if you used Free Splits or Free Doubles).
@@ -119,4 +129,3 @@ In **Heads-Up (`2-max`)**, the exact same clean rule holds with even larger spli
 - **Multi-Player Shield on `Hand 2` (`3–8` Seats):** Because `Hand 2` loses at **`+0`** and middle pushes are **`+0`**, if `Hand 1` is standing on a vulnerable **`16–18`** and `Hand 2` holds a weaker total (**`12–17`**, strictly below `Hand 1`), **Stand `Hand 2`** (`+0.171` vs `+0.772` hit, a **`-0.60` pt edge**) so `Hand 2` acts as a zero-cost absorbing shield taking Table Low (`+0`) instead of `Hand 1` (`+1`)!
 - **Aggressive Free-Hand Hitting (When Not Shielding):** Whenever `Hand 1` has already busted, `Hand 1 >= 19`, `Hand 2 >= Hand 1`, or in `2-max`, **Hit `Hand 2` aggressively through `18`** (and `19` in `2-max` or when an active opponent shows `20+`): busting `Hand 2` costs `+0` and avoids Dealer `22` (`+1`), plus in `2-max` a bust cancels `Lose No-BJ Dealer (+2)` on `Hand 1` (`-0.25` to `-0.55` pt edge)!
 - **Level 3 `Card 1` Press (`6-max`):** Press strictly on uncursed **`Card 1 = Ace`** (`-1.343` vs `-1.210`); decline `10/J/Q/K` (`+0.132` vs `-0.043`) and `2–9` (`+0.83..+0.88` vs `+0.45..+0.52`).
-

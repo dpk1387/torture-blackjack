@@ -1,7 +1,8 @@
-import React from 'react';
-import { Calendar, Play, Trash2, Trophy, Users, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calendar, ChevronDown, ChevronUp, Play, TableProperties, Trash2, Trophy, Users, X } from 'lucide-react';
 import { BOT_DIFFICULTIES } from '@/lib/bots';
 import { computeFinalStandings, formatEndConditionLabel } from '@/lib/tortureBlackjack';
+import RoundBreakdownTable from '@/components/poker/RoundBreakdownTable';
 
 function formatScore(val) {
   const n = Number(val) || 0;
@@ -28,6 +29,7 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
     : computeFinalStandings(session.game?.seats || [], level);
   const isComplete = session.status === 'complete';
   const savedDate = session.completedAt || session.updatedAt;
+  const [openBreakdownRound, setOpenBreakdownRound] = useState(null);
 
   return (
     <div
@@ -204,35 +206,86 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
               <p className="text-xs text-slate-500">No rounds completed in this session yet.</p>
             ) : (
               <div className="space-y-2.5">
-                {roundHistory.map((rh) => (
-                  <div key={rh.roundNumber} className="rounded-xl bg-[#1a1d22] border border-slate-800 p-3 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-white">
-                        Round {rh.roundNumber} · Dealer: {rh.dealerName}
-                      </span>
-                      <span className="text-emerald-300 tabular-nums font-semibold">
-                        Your Score: {formatScore(rh.heroScore)}
-                      </span>
-                    </div>
-                    {rh.forfeits?.length > 0 && (
-                      <div className="text-[11px] text-rose-300 font-semibold">
-                        Forfeits: {rh.forfeits.join(' · ')}
-                      </div>
-                    )}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
-                      {(rh.participants || []).map((p, idx) => (
-                        <div key={idx} className="rounded bg-[#121417] px-2.5 py-1.5 flex items-center justify-between gap-2">
-                          <span className="truncate text-slate-300">
-                            {p.name}{p.totalsText ? ` (${p.totalsText})` : ''}
+                {roundHistory.map((rh) => {
+                  const isOpen = openBreakdownRound === rh.roundNumber;
+                  const roundWithLevel = { ...rh, level: rh.level ?? level, variant: rh.variant ?? rawVariant };
+                  return (
+                    <div key={rh.roundNumber} className="rounded-xl bg-[#1a1d22] border border-slate-800 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-white">
+                            Round {rh.roundNumber} · Dealer: {rh.dealerName}
                           </span>
-                          <span className="tabular-nums text-amber-300 shrink-0">
-                            {p.deltaText} ({formatScore(p.scoreAfter)})
-                          </span>
+                          {rh.curseLabel && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950/70 border border-purple-500/30 text-purple-300 font-semibold">
+                              Curse: {rh.curseLabel}
+                            </span>
+                          )}
                         </div>
-                      ))}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-emerald-300 tabular-nums font-semibold">
+                            Your Score: {formatScore(rh.heroScore)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setOpenBreakdownRound(isOpen ? null : rh.roundNumber)}
+                            className="px-2.5 py-1 rounded-lg bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 flex items-center gap-1 cursor-pointer transition-colors shadow-sm"
+                            title="Toggle scoring criteria breakdown table"
+                          >
+                            <TableProperties size={12} />
+                            {isOpen ? 'Hide Breakdown' : 'Breakdown'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {rh.forfeits?.length > 0 && (
+                        <div className="text-[11px] text-rose-300 font-semibold">
+                          Forfeits: {rh.forfeits.join(' · ')}
+                        </div>
+                      )}
+
+                      {/* Front view: only change in score and new score */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+                        {(rh.participants || []).map((p, idx) => {
+                          const net = (p.scoreAfter ?? 0) - (p.scoreBefore ?? 0);
+                          const changeText = p.folded
+                            ? '0 (Fold)'
+                            : net > 0
+                              ? `+${net}`
+                              : `${net}`;
+                          const changeColor = p.folded
+                            ? 'text-slate-400'
+                            : net < 0
+                              ? 'text-emerald-400'
+                              : net > 0
+                                ? 'text-rose-300'
+                                : 'text-slate-300';
+                          return (
+                            <div key={idx} className="rounded bg-[#121417] px-2.5 py-1.5 flex items-center justify-between gap-2 border border-slate-800/60">
+                              <span className="truncate text-slate-300 font-medium">
+                                {p.name}
+                                {p.isDealer && <span className="ml-1 text-[9px] text-amber-300 font-bold">(D)</span>}
+                                {p.isHero && <span className="ml-1 text-[9px] text-emerald-400 font-semibold">(You)</span>}
+                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                                <span className={`font-bold ${changeColor}`}>{changeText}</span>
+                                <span className="text-slate-500 text-[10px]">→</span>
+                                <span className="font-bold text-amber-300">Score {formatScore(p.scoreAfter)}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Breakdown Table */}
+                      {isOpen && (
+                        <div className="pt-2 border-t border-slate-800">
+                          <RoundBreakdownTable round={roundWithLevel} />
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

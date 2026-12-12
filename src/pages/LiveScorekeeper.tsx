@@ -11,7 +11,9 @@ import {
   Check,
   X,
   Play,
+  TableProperties,
 } from 'lucide-react';
+import RoundBreakdownTable from '@/components/poker/RoundBreakdownTable';
 import {
   ScorekeeperLevel,
   ScorekeeperConfig,
@@ -120,6 +122,7 @@ export default function LiveScorekeeper() {
 
   const [showHistory, setShowHistory] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [openBreakdownRound, setOpenBreakdownRound] = useState<number | null>(null);
 
   useEffect(() => {
     if (gameState) {
@@ -680,6 +683,27 @@ export default function LiveScorekeeper() {
                             Push (=0)
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateEntry(p.seat, {
+                                folded: false,
+                                l1Abs: entry.l1Abs === 'split_sweep' ? 'none' : 'split_sweep',
+                                l1BjCount: 0,
+                                l1WinCount: 0,
+                                l1LossCount: 0,
+                                l1BustCount: 0,
+                              })
+                            }
+                            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                              entry.l1Abs === 'split_sweep'
+                                ? 'border-emerald-500 bg-emerald-950/50 text-emerald-200'
+                                : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
+                            }`}
+                          >
+                            Split Sweep (=-3)
+                          </button>
+
                           <CounterButton
                             label="BJ (=-2)"
                             value={entry.l1BjCount}
@@ -845,19 +869,26 @@ export default function LiveScorekeeper() {
                             {(
                               [
                                 ['none', 'Carry Prev'],
+                                ['split_sweep', 'Split Sweep (=-3)'],
                                 ['two_bjs', 'Two Blackjacks (=-4)'],
                                 ['quad', 'Quad Split'],
                               ] as const
                             ).map(([key, label]) => {
                               const active = entry.l2Abs === key;
-                              const twoBjBlocked =
-                                key === 'two_bjs' && config.level === 3 && !isDealer && Boolean(entry.overbooked);
+                              const isOverbookBlocked =
+                                (key === 'two_bjs' || key === 'split_sweep') && config.level === 3 && !isDealer && Boolean(entry.overbooked);
                               return (
                                 <button
                                   key={key}
                                   type="button"
-                                  disabled={twoBjBlocked}
-                                  title={twoBjBlocked ? 'Overbooking cannot achieve Two Blackjacks (=-4)' : undefined}
+                                  disabled={isOverbookBlocked}
+                                  title={
+                                    isOverbookBlocked
+                                      ? key === 'two_bjs'
+                                        ? 'Overbooking cannot achieve Two Blackjacks (=-4)'
+                                        : 'Overbooking is excluded from Split Sweep (=-3)'
+                                      : undefined
+                                  }
                                   onClick={() =>
                                     updateEntry(p.seat, {
                                       folded: false,
@@ -1071,7 +1102,7 @@ export default function LiveScorekeeper() {
                               onChange={(v) => updateEntry(p.seat, { pushCount: v, doublePushCount: 0 })}
                             />
                             <CounterButton
-                              label="2× Bust (+2)"
+                              label="2× Bust (+1)"
                               value={entry.doubleBustCount}
                               max={2}
                               accent="rose"
@@ -1085,7 +1116,7 @@ export default function LiveScorekeeper() {
                               onChange={(v) => updateEntry(p.seat, { bustCount: v })}
                             />
                             <CounterButton
-                              label="2× Loss (+2)"
+                              label="2× Loss (+1)"
                               value={entry.doubleLossCount}
                               max={2}
                               accent="rose"

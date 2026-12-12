@@ -29,14 +29,14 @@ export interface RoundEntry {
   l0Outcome: 'none' | 'blackjack' | 'push' | 'win' | 'loss' | 'bust';
 
   // Level 1
-  l1Abs: 'none' | 'push' | 'score';
+  l1Abs: 'none' | 'push' | 'score' | 'split_sweep';
   l1BjCount: number;
   l1WinCount: number;
   l1LossCount: number;
   l1BustCount: number;
 
   // Level 2 & 3
-  l2Abs: 'none' | 'quad' | 'two_bjs';
+  l2Abs: 'none' | 'quad' | 'two_bjs' | 'split_sweep';
   quadW: number;
   quadP: number;
   quadL: number;
@@ -219,6 +219,9 @@ export function previewPlayerRound(
       absScore = -2 * entry.l1BjCount - entry.l1WinCount;
       if (entry.l1BjCount > 0) parts.push(`${entry.l1BjCount}× BJ`);
       if (entry.l1WinCount > 0) parts.push(`${entry.l1WinCount}× Win`);
+    } else if (entry.l1Abs === 'split_sweep') {
+      absScore = -3;
+      parts.push('Split Sweep (=-3)');
     } else if (entry.l1Abs === 'push') {
       absScore = 0;
       parts.push('Push (=0)');
@@ -284,12 +287,16 @@ export function previewPlayerRound(
   const isOverbookedL3 = level === 3 && !isDealer && Boolean(entry.overbooked);
   const isQuad = entry.l2Abs === 'quad';
   const isTwoBjs = !isOverbookedL3 && (entry.l2Abs === 'two_bjs' || (entry.bjTier as string) === 'two_bjs');
+  const isSplitSweep = !isOverbookedL3 && entry.l2Abs === 'split_sweep';
   const isTrueSweep = isQuad && entry.quadW === 4 && entry.quadP === 0 && entry.quadL === 0;
   const isFreefall = isQuad && entry.quadW === 0 && entry.quadP === 0 && entry.quadL === 4;
 
   if (isTwoBjs) {
     absScore = -4;
     parts.push('Two Blackjacks (=-4)');
+  } else if (isSplitSweep) {
+    absScore = Math.min(player.activeFloor, -3);
+    parts.push('Split Sweep (=-3)');
   } else if (isQuad && entry.quadW + entry.quadP + entry.quadL > 0) {
     if (isTrueSweep) {
       if (entry.quadBonus === 'god') {
@@ -312,7 +319,7 @@ export function previewPlayerRound(
   }
 
   let relScore = 0;
-  if (!isTwoBjs && !isQuad) {
+  if (!isTwoBjs && !isSplitSweep && !isQuad) {
     if (entry.bjTier === 'sole_bj') {
       relScore -= 3;
       parts.push('Sole BJ (-3)');
@@ -345,8 +352,8 @@ export function previewPlayerRound(
       parts.push('Push (+0)');
     }
     if (entry.doubleBustCount > 0) {
-      relScore += 2 * entry.doubleBustCount;
-      parts.push(`${entry.doubleBustCount}× 2×Bust`);
+      relScore += 1 * entry.doubleBustCount;
+      parts.push(`${entry.doubleBustCount}× 2×Bust (+1)`);
     }
     if (entry.bustCount > 0) {
       relScore += entry.bustCount;
@@ -357,8 +364,8 @@ export function previewPlayerRound(
       parts.push('Lose No-BJ Dealer (+2)');
     }
     if (entry.doubleLossCount > 0) {
-      relScore += 2 * entry.doubleLossCount;
-      parts.push(`${entry.doubleLossCount}× 2×Loss`);
+      relScore += 1 * entry.doubleLossCount;
+      parts.push(`${entry.doubleLossCount}× 2×Loss (+1)`);
     }
     if (entry.lossCount > 0) {
       relScore += entry.lossCount;

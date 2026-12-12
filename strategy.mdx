@@ -202,31 +202,40 @@ In Levels 2–3, standard hands pay `Win −1`**,**`Push +0`**,**`Loss +1`**,**`
 1. **You sit at the** `−3 `**Floor:** A standard `Win (−1) `is **clamped to** `0 `**real improvement**, whereas a `Bust (+1)` raises your score to `−2` (`+1` real damage). Consequently, Standing (`+0.72`) beats Hitting (`+0.76`) at `−3`. 
 2. A **visible non-busted bottom hand** sits below `17` (`saferBottomExists`): When no unacted players remain, Standing guarantees you avoid `Loss (+1)`.
 
-### 3.3 Pair Splitting (`A-A` Only)
+### 3.3 Pair Splitting & Split Sweep (`=-3`)
+
+With the addition of the **Split Sweep (`=-3`)** bonus for winning both hands of a split (and `Two Blackjacks =-4` Breakthrough), splitting dynamics in Level 2 shift substantially:
 
 | Pair Split (Level 2) | Split Expected Score | Keep / Hit Expected Score | Net Edge of Splitting |
 | :-- | :-: | :-: | :-- |
-| **`A-A`** | **`−1.54`** | `+1.12` | **`−2.66` pts**(`Two Blackjacks =−4` Breakthrough + `Sole BJ −3`) |
-| **`9-9` (`18`)** | `+0.78` | **`+0.66`** | `+0.12` worse (two `9`-starts lose to `20–21` Junk highs) |
-| **`8-8` (`16`)** | `+1.00` | **`+0.67`** | `+0.33` worse |
+| **`A-A`** | **`−1.54`** | `+1.12` | **`−2.66` pts** (`Two Blackjacks =−4` Breakthrough + `Sole BJ −3`) |
+| **`9-9` (`18`)** *(3–8 max)* | **`+0.74`** | `+0.79` *(Stand)* | **`−0.05` pts** at `S = 0`; **`−0.40` pts** at `S = +3` (`Split Sweep =−3`) |
+| **`9-9` (`18`)** *(Heads-Up, `S >= 1`)* | **`−0.04`** | `+0.22` *(Stand)* | **`−0.26` pts** (`Split Sweep =−3` upside vs. single Dealer) |
+| **`8-8` (`16`)** *(Heads-Up)* | **`+0.47`** | `+0.53` *(Hit)* | **`−0.06` pts** (breaks dangerous `16` into two hitting starts) |
+| **`8-8` (`16`)** *(3–8 max)* | `+0.98` | **`+0.67`** | `+0.31` worse (multi-player tables need `20+` to sweep) |
 | **`2-2` to `7-7` / `10-10`** | `+0.45` to `+1.25` | **`−0.30` to `+0.68`** | `+0.55+` worse |
 
-Only `A-A` produces winning split equity under Relative table-wide competition. Keep `2-2` through `10-10`.
+**Rules:**
+- **`A-A`:** Always split across all table sizes and scores.
+- **`9-9`:** Split across 3–8 player tables when non-negative (`S >= 0`), and in Heads-Up whenever `S >= 1` (relying on `Split Sweep =-3`).
+- **`8-8`:** Split in Heads-Up (`2-max`); keep and hit in 3–8 seat games. Keep `2-2` through `7-7` and never split `10-10` (`20`).
 
-### 3.4 Why Doubling `9–14` (Including `10` and `11`) Is a Trap
+### 3.4 Asymmetric Loss Shield on Doubles (`Win -2` / `Loss & Bust +1`)
 
-Unlike 1-on-1 casino Blackjack, 2-card Junk Chains across 4–8 seats lift the typical table-winning total to `20–21`**, and** `Lose to No-BJ Dealer (+2) `**adds extra downside if Dealer ties or tops a low field without busting. Because even a strong 1-draw hand has** positive (losing) base expectation **against 3–5 Junk-improved opponents, doubling multiplies that loss by**`2×` while forfeiting the option to hit a 2nd card:
+Level 2 & 3 feature an **Asymmetric Loss Shield**: winning a double scores **`-2`** (`2×`), but losing or busting is shielded at **`+1`** (only `1×` damage). By capping downside risk at standard 1-unit damage while doubling win equity, **Hard `10` and Hard `11` become high-EV doubles across all table sizes**:
 
-| Initial Total / Situation | `E[Δ]` Double (`2×`) | `E[Δ]` Hit (Normal) | Double Down Cost |
+| Initial Total / Table Context | `E[Δ]` Double (`-2 / +1`) | `E[Δ]` Hit (Normal) | Double Down Advantage |
 | :-- | :-: | :-: | :-- |
-| **Hard `12`** | `+1.28` | **`+0.64`** | `+0.64` worse |
-| **Hard `10`** | `+0.60` | **`+0.28`** | `+0.32` worse |
-| **Hard `11` (All situations)** | `+0.50` | **`+0.20`** | `+0.30` worse |
-| **Hard `11` (3-Player Table)** | `+0.55` | **`+0.25`** | `+0.30` worse |
-| **Hard `11` (`CO` vs. `<= 18` field)** | `+0.45` | **`+0.17`** | `+0.28` worse |
-| **Hard `11` (Free-Play `D`)** | `+0.42` | **`+0.00`** | `+0.42` worse (`Dealer No-BJ Win −2` does not double!) |
+| **Hard `11`** *(All table sizes)* | **`−0.048`** | `+0.144` | **`−0.192` pts** (profitable across 2–8 seats) |
+| **Hard `10`** *(All table sizes)* | **`+0.115`** | `+0.205` | **`−0.090` pts** (profitable across 2–8 seats) |
+| **Hard `9`** *(Heads-Up, Unpressed)* | **`−0.011`** | `+0.052` | **`−0.063` pts** |
+| **Soft `17–19`** *(Heads-Up, Unpressed)* | **`−0.081`** (`S18`) | `+0.010` (`S18`) | **`−0.091` pts** |
+| **Hard `12–16`** | `+0.64` to `+0.71` | **`+0.28` to `+0.45`** | Taking hits strictly outperforms locking a 1-card stiff draw |
 
-Skip Double Down on `9–14`—taking multi-card hits strictly outperforms locking in a 1-card draw at `2×` stakes.
+**Rules:**
+- **Hard `10` and Hard `11`:** Always **Double Down** across all table sizes (including Free-Play Dealer when trailing `highestExact` and a player has already busted).
+- **Heads-Up (`2-max`, Unpressed):** Also Double **Hard `9`** and **Soft `17–19`** at safe score margins (`S <= 1`).
+- **Hard `12–16`:** Never double stiffs—multi-card hitting remains strictly superior.
 
 ### 3.5 Fold (`0`), `Junk-Blind`, Touch-Move, and Free-Play `D`
 
