@@ -18,6 +18,8 @@ import {
   applyDealerSplit,
   applyDealerStand,
   applyDealerTriple,
+  applyDuelOverride,
+  applyDuelPreBountyAction,
   applyFoldDecision,
   applyJunkPass,
   applyJunkSwap,
@@ -34,12 +36,16 @@ import {
   canPressParticipant,
   canTripleDown,
   canSplitHand,
+  canUseDuelOverride,
+  canUseDuelPreBounty,
   cardPointValue,
   chooseActorUpcard,
   computeFinalStandings,
   createShuffledDeck,
   dealerMustHit,
   decideBotDealerAction,
+  decideBotDuelOverride,
+  decideBotDuelPreBounty,
   decideBotJunkAction,
   decideBotPlayAction,
   decideBotPressAction,
@@ -49,10 +55,12 @@ import {
   evaluateHand,
   getPositionRole,
   inspectJunkCard,
+  isDuelVariant,
   nextDealerSeat,
   normalizeResumedRound,
   normalizeVariant,
   pickRandomDealerSeat,
+  seatExposureCount,
   seatGetsTwoJunkCards,
   seatMustShowUpcard,
   settleRound,
@@ -90,7 +98,7 @@ const LEVELS = [
   },
 ];
 
-function CardChip({ card, fourColor = false, delay = 0, label = null, hiddenFromTable = false }) {
+function CardChip({ card, fourColor = false, delay = 0, label = null, hiddenFromTable = false, multTag = null, isFreeDouble = false }) {
   if (!card) {
     return (
       <span className="inline-flex items-center justify-center w-7 h-10 sm:w-8 sm:h-11 rounded-md bg-[#0f1319] border border-slate-700/70" />
@@ -119,25 +127,53 @@ function CardChip({ card, fourColor = false, delay = 0, label = null, hiddenFrom
         : card.suit === 'c' ? 'text-emerald-600'
           : 'text-slate-900';
   const rankText = card.rank === 'T' ? '10' : card.rank;
+  const multHighlightClass =
+    multTag === 3
+      ? 'ring-2 ring-purple-400 border-purple-400 ml-0.5'
+      : multTag === 2
+        ? isFreeDouble
+          ? 'ring-2 ring-violet-400 border-violet-400 ml-0.5'
+          : 'ring-2 ring-cyan-400 border-cyan-400 ml-0.5'
+        : '';
+  const multBadgeClass =
+    multTag === 3
+      ? 'bg-purple-950 border-purple-400 text-purple-200'
+      : isFreeDouble
+        ? 'bg-violet-950 border-violet-400 text-violet-200'
+        : 'bg-cyan-950 border-cyan-400 text-cyan-200';
   return (
     <span
-      title={hiddenFromTable ? 'Face down (hidden from table)' : undefined}
+      title={
+        multTag === 3
+          ? 'Card dealt on Triple Down (3×)'
+          : multTag === 2
+            ? isFreeDouble
+              ? 'Card dealt on Free Double Down (2×)'
+              : 'Card dealt on Double Down (2×)'
+            : hiddenFromTable
+              ? 'Face down (hidden from table)'
+              : undefined
+      }
       className={`relative inline-flex items-center justify-center w-7 h-10 sm:w-8 sm:h-11 rounded-md shadow-sm text-xs sm:text-sm font-black leading-none select-none ${
         hiddenFromTable
           ? 'bg-emerald-50 border-2 border-dashed border-emerald-600/80'
           : 'bg-white border border-slate-300'
-      }`}
+      } ${multHighlightClass}`}
       style={{ animation: 'lcDealIn 200ms ease-out both', animationDelay: `${delay}ms` }}
     >
       <span className={color}>
         <span>{rankText}</span>
         <span className="suit-glyph">{SUIT_SYMBOL[card.suit] || card.suit}</span>
       </span>
-      {label && (
+      {label ? (
         <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1 rounded bg-slate-900 border border-slate-600 text-[8px] font-bold text-amber-300 leading-tight">
           {label}
         </span>
-      )}
+      ) : multTag ? (
+        <span className={`absolute -top-2 left-1/2 -translate-x-1/2 px-1 rounded border text-[8px] font-black leading-tight ${multBadgeClass}`}>
+          {multTag}×
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -215,6 +251,11 @@ const VARIANT_META = {
     short: 'Free Splits/Doubles · Dealer 22 Push (+1) · L2–3',
     badgeClass: 'bg-violet-500/20 border-violet-500/40 text-violet-300',
   },
+  duel: {
+    label: 'Torture Duel',
+    short: '1v1 Bounty Duel · L2–3 · 10 FP Cap',
+    badgeClass: 'bg-amber-500/20 border-amber-500/40 text-amber-300',
+  },
 };
 
 const END_CONDITION_CHOICES = [
@@ -233,6 +274,7 @@ const DEFAULT_SETUP = {
   seats: 6,
   level: 0,
   forfeits: DEFAULT_FORFEITS,
+  forfeitScoringMode: 'linear',
   endConditionType: 'orbits',
   endRounds: '18',
   endRoundsCustom: false,
@@ -255,10 +297,13 @@ export default function BotsMode() {
   const [setup, setSetup] = useState(null);
   const [setupDraft, setSetupDraft] = useState(() => {
     const initialVariant = normalizeVariant(searchParams.get('variant'));
+    const requiresL2 = initialVariant === 'freebet' || initialVariant === 'duel';
     return {
       ...DEFAULT_SETUP,
       variant: initialVariant,
-      level: initialVariant === 'freebet' ? 2 : DEFAULT_SETUP.level,
+      level: requiresL2 ? 2 : DEFAULT_SETUP.level,
+      seats: initialVariant === 'duel' ? 2 : DEFAULT_SETUP.seats,
+      endRounds: initialVariant === 'duel' ? '6' : DEFAULT_SETUP.endRounds,
     };
   });
   const [setupError, setSetupError] = useState(null);
@@ -277,6 +322,7 @@ export default function BotsMode() {
   const [swapBothSelectingPair, setSwapBothSelectingPair] = useState(false);
   const [openBreakdownRound, setOpenBreakdownRound] = useState(null);
   const [modalBreakdownRound, setModalBreakdownRound] = useState(null);
+  const [heroOverrideDismissedKey, setHeroOverrideDismissedKey] = useState(null);
 
   const sessionIdRef = useRef(null);
   const createdAtRef = useRef(null);
@@ -285,6 +331,7 @@ export default function BotsMode() {
   const roundRef = useRef(null);
   const roundHistoryRef = useRef([]);
   const gameEndedRef = useRef(false);
+  const botOverrideCheckedRef = useRef(null);
 
   useEffect(() => { sessionIdRef.current = sessionId; }, [sessionId]);
   useEffect(() => { createdAtRef.current = createdAt; }, [createdAt]);
@@ -363,12 +410,17 @@ export default function BotsMode() {
     if (requestedId || setupRef.current) return;
     const urlVariant = normalizeVariant(searchParams.get('variant'));
     setSetupDraft((prev) => {
-      const nextLevel = urlVariant === 'freebet' && prev.level < 2 ? 2 : prev.level;
-      if (prev.variant === urlVariant && prev.level === nextLevel) return prev;
+      const requiresL2 = urlVariant === 'freebet' || urlVariant === 'duel';
+      const nextLevel = requiresL2 && prev.level < 2 ? 2 : prev.level;
+      const nextSeats = urlVariant === 'duel' ? 2 : prev.seats;
+      const nextEndRounds = urlVariant === 'duel' && !prev.endRoundsCustom ? '6' : prev.endRounds;
+      if (prev.variant === urlVariant && prev.level === nextLevel && prev.seats === nextSeats) return prev;
       return {
         ...prev,
         variant: urlVariant,
         level: nextLevel,
+        seats: nextSeats,
+        endRounds: nextEndRounds,
         endConditionType:
           nextLevel === 0 && (prev.endConditionType === 'forfeit_out' || prev.endConditionType === 'fp_out' || prev.endConditionType === 'last_standing')
             ? 'orbits'
@@ -417,7 +469,7 @@ export default function BotsMode() {
 
   const startGame = (draft) => {
     const variant = normalizeVariant(draft.variant);
-    const effectiveLevel = variant === 'freebet' && Number(draft.level) < 2 ? 2 : Number(draft.level);
+    const effectiveLevel = (variant === 'freebet' || variant === 'duel') && Number(draft.level) < 2 ? 2 : Number(draft.level);
 
     const forfeitCheck = validateForfeits(draft.forfeits, effectiveLevel);
     if (!forfeitCheck.ok) {
@@ -425,8 +477,8 @@ export default function BotsMode() {
       return;
     }
 
-    const seatCount = Math.min(8, Math.max(2, Number(draft.seats) || 6));
-    const endType = draft.endConditionType || 'orbits';
+    const seatCount = variant === 'duel' ? 2 : Math.min(8, Math.max(2, Number(draft.seats) || 6));
+    const endType = variant === 'duel' ? 'none' : (draft.endConditionType || 'orbits');
     let endValue = null;
     let eliminationType = null;
     let eliminationValue = null;
@@ -500,11 +552,15 @@ export default function BotsMode() {
         forfeitsDone: [],
         eliminated: false,
         eliminatedRound: null,
+        bountyTokens: 0,
+        duelWinStreak: 0,
+        armedRoundsStreak: 0,
       });
     }
 
     const firstDealer = pickRandomDealerSeat(seats);
     const initialDeck = createShuffledDeck();
+    const initialCenterBounty = variant === 'duel' ? 6 : 0;
     const firstRound = startRound({
       seats,
       dealerSeat: firstDealer,
@@ -512,7 +568,15 @@ export default function BotsMode() {
       level: effectiveLevel,
       deck: initialDeck,
       variant,
+      centerBountyTokens: initialCenterBounty,
     });
+
+    const forfeitScoringMode =
+      variant === 'duel'
+        ? 'linear'
+        : (effectiveLevel === 3 && draft.forfeitScoringMode === 'threshold_equal'
+            ? 'threshold_equal'
+            : 'linear');
 
     const g = {
       sessionName: (draft.sessionName || '').trim(),
@@ -520,17 +584,27 @@ export default function BotsMode() {
       difficulty: draft.difficulty,
       level: effectiveLevel,
       forfeits: forfeitCheck.parsed,
+      forfeitScoringMode,
       endCondition,
       endReason: null,
       seats,
       dealerSeat: firstDealer,
       roundNumber: 1,
       deck: firstRound.deck,
+      centerBountyTokens: firstRound.centerBountyTokens ?? initialCenterBounty,
     };
 
     const nextId = `tb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const now = Date.now();
-    const resolvedSetup = { ...draft, variant, level: effectiveLevel, forfeits: forfeitCheck.parsed, endCondition };
+    const resolvedSetup = {
+      ...draft,
+      variant,
+      seats: seatCount,
+      level: effectiveLevel,
+      forfeits: forfeitCheck.parsed,
+      forfeitScoringMode,
+      endCondition,
+    };
 
     setSessionId(nextId);
     setCreatedAt(now);
@@ -558,15 +632,20 @@ export default function BotsMode() {
     const g = gameRef.current;
     if (!g || !finishedRound || finishedRound.phase === 'round_over') return;
     const roundVariant = g.variant || finishedRound.variant || 'normal';
-    const { round: settled, nextSeats } = settleRound(finishedRound, g.seats, g.forfeits, { endCondition: g.endCondition });
+    const { round: settled, nextSeats } = settleRound(finishedRound, g.seats, g.forfeits, {
+      endCondition: g.endCondition,
+      forfeitScoringMode: g.forfeitScoringMode,
+    });
     const endCheck = evaluateEndCondition(g.endCondition, {
       roundNumber: settled.roundNumber,
       seats: nextSeats,
+      variant: roundVariant,
     });
     const nextGame = {
       ...g,
       seats: nextSeats,
       deck: settled.deck,
+      centerBountyTokens: settled.centerBountyTokens ?? g.centerBountyTokens ?? 0,
       endReason: endCheck.reached ? endCheck.reason : null,
     };
     setRound(settled);
@@ -581,6 +660,7 @@ export default function BotsMode() {
       roundNumber: settled.roundNumber,
       level: settled.level,
       variant: roundVariant,
+      duelWinnerName: settled.duelWinnerName || null,
       curseCard: settled.level === 3 ? settled.curseCard : null,
       dealerName: dealerP?.name || '',
       curseLabel: settled.level === 3 && settled.curseCard ? describeCurse(settled.curseCard)?.shortLabel : null,
@@ -644,10 +724,19 @@ export default function BotsMode() {
       level: g.level,
       deck: g.deck,
       variant: g.variant || 'normal',
+      centerBountyTokens: g.centerBountyTokens ?? 6,
     });
-    const nextGame = { ...g, dealerSeat: nextDealer, roundNumber: nextRoundNum, deck: nextR.deck };
+    const nextGame = {
+      ...g,
+      dealerSeat: nextDealer,
+      roundNumber: nextRoundNum,
+      deck: nextR.deck,
+      centerBountyTokens: nextR.centerBountyTokens ?? g.centerBountyTokens ?? 0,
+    };
     setGame(nextGame);
     setRound(nextR);
+    setHeroOverrideDismissedKey(null);
+    botOverrideCheckedRef.current = null;
 
     persistSession({
       game: nextGame,
@@ -662,9 +751,31 @@ export default function BotsMode() {
     setTimeout(() => setSavedNotice(false), 1800);
   }, [persistSession]);
 
-  // Bot turn automation (Junk Chain with integrated Level 3 Press & Fold step, Player Turns, Dealer Turn)
+  // Bot turn automation (Pre-Bounty, Junk Chain with L3 Press & Fold, Player Turns, Dealer Turn, Duel Override)
   useEffect(() => {
     if (!round || !game || gameEnded || round.phase === 'round_over') return undefined;
+
+    if (round.phase === 'pre_bounty') {
+      const actor = round.participants.find((pt) => {
+        const s = (game.seats || []).find((st) => st.seat === pt.seat);
+        return !pt.duelPreBountyDone && (s?.bountyTokens || 0) >= 3;
+      }) || round.participants.find((pt) => !pt.duelPreBountyDone) || round.participants[0];
+
+      if (!actor) return undefined;
+      const actorSeat = (game.seats || []).find((st) => st.seat === actor.seat);
+      if (actor.isHero && (actorSeat?.bountyTokens || 0) >= 3 && !actor.duelPreBountyDone) {
+        return undefined;
+      }
+      const t = setTimeout(() => {
+        const choice = (actorSeat?.bountyTokens || 0) >= 3
+          ? decideBotDuelPreBounty(round, actor, actorSeat, game.difficulty)
+          : 'skip';
+        const res = applyDuelPreBountyAction(round, actor.seat, choice, game.seats);
+        setGame((prev) => (prev ? { ...prev, seats: res.nextSeats, centerBountyTokens: res.round.centerBountyTokens } : prev));
+        setRound(res.round);
+      }, thinkDelay());
+      return () => clearTimeout(t);
+    }
 
     if (round.phase === 'junk_chain') {
       const actor = round.participants[round.junkTurnIndex];
@@ -707,9 +818,9 @@ export default function BotsMode() {
       if (actor.isHero) return undefined;
 
       const t = setTimeout(() => {
-        // Universal upcard choice (Level 1 Dealer before Junk; Level 2 any exposing seat after Junk)
+        // Universal upcard choice (Level 1 Dealer before Junk; Level 2+ any exposing seat after Junk)
         if (actorNeedsUpcardChoice(round, actor)) {
-          const upIdx = decideBotUpcardChoice(actor, game.difficulty);
+          const upIdx = decideBotUpcardChoice(actor, game.difficulty, round);
           setRound((curr) => (curr ? chooseActorUpcard(curr, upIdx) : curr));
           return;
         }
@@ -741,6 +852,33 @@ export default function BotsMode() {
           setRound((curr) => (curr ? applyPlayerStand(curr) : curr));
         }, thinkDelay());
         return () => clearTimeout(t);
+      }
+
+      if (isDuelVariant(round) && !round.duelOverrideUsed) {
+        const opp = round.participants.find((pt) => pt.seat !== actor.seat);
+        const heroP = round.participants.find((pt) => pt.isHero);
+        if (!actor.isHero && heroP && canUseDuelOverride(round, heroP, game.seats).ok) {
+          const overrideKey = `${round.roundNumber}-${actor.duelAggressiveActions || 0}`;
+          if (heroOverrideDismissedKey !== overrideKey) {
+            return undefined;
+          }
+        }
+        if (opp && !opp.isHero) {
+          const oppSeat = (game.seats || []).find((st) => st.seat === opp.seat);
+          const checkKey = `${round.roundNumber}-${opp.seat}-${actor.duelAggressiveActions || 0}`;
+          if (botOverrideCheckedRef.current !== checkKey && canUseDuelOverride(round, opp, game.seats).ok) {
+            const wantsOverride = decideBotDuelOverride(round, opp, oppSeat, game.difficulty);
+            botOverrideCheckedRef.current = checkKey;
+            if (wantsOverride) {
+              const t = setTimeout(() => {
+                const res = applyDuelOverride(round, opp.seat, game.seats);
+                setGame((prev) => (prev ? { ...prev, seats: res.nextSeats, centerBountyTokens: res.round.centerBountyTokens } : prev));
+                setRound(res.round);
+              }, thinkDelay());
+              return () => clearTimeout(t);
+            }
+          }
+        }
       }
 
       // If actor holds Blackjack (or already settled hand), keep turn highlighted briefly then skip action silently
@@ -778,6 +916,34 @@ export default function BotsMode() {
         const t = setTimeout(() => finalizeRound(round), thinkDelay());
         return () => clearTimeout(t);
       }
+
+      if (isDuelVariant(round) && !round.duelOverrideUsed) {
+        const opp = round.participants.find((pt) => pt.seat !== dealer.seat);
+        const heroP = round.participants.find((pt) => pt.isHero);
+        if (!dealer.isHero && heroP && canUseDuelOverride(round, heroP, game.seats).ok) {
+          const overrideKey = `${round.roundNumber}-${dealer.duelAggressiveActions || 0}`;
+          if (heroOverrideDismissedKey !== overrideKey) {
+            return undefined;
+          }
+        }
+        if (opp && !opp.isHero) {
+          const oppSeat = (game.seats || []).find((st) => st.seat === opp.seat);
+          const checkKey = `${round.roundNumber}-${opp.seat}-${dealer.duelAggressiveActions || 0}`;
+          if (botOverrideCheckedRef.current !== checkKey && canUseDuelOverride(round, opp, game.seats).ok) {
+            const wantsOverride = decideBotDuelOverride(round, opp, oppSeat, game.difficulty);
+            botOverrideCheckedRef.current = checkKey;
+            if (wantsOverride) {
+              const t = setTimeout(() => {
+                const res = applyDuelOverride(round, opp.seat, game.seats);
+                setGame((prev) => (prev ? { ...prev, seats: res.nextSeats, centerBountyTokens: res.round.centerBountyTokens } : prev));
+                setRound(res.round);
+              }, thinkDelay());
+              return () => clearTimeout(t);
+            }
+          }
+        }
+      }
+
       if (dealer.isHero) {
         const dEval0 = evaluateHand(dealer.hands[0].cards, false, round.level, round.variant);
         if (round.level < 2) {
@@ -813,7 +979,7 @@ export default function BotsMode() {
     }
 
     return undefined;
-  }, [round, game, gameEnded, finalizeRound]);
+  }, [round, game, gameEnded, finalizeRound, heroOverrideDismissedKey]);
 
   const heroSeatNo = useMemo(() => game?.seats?.find((s) => s.isHero)?.seat ?? 0, [game]);
 
@@ -852,6 +1018,35 @@ export default function BotsMode() {
   const activeVariant = normalizeVariant(round?.variant || game?.variant);
   const isT31 = activeVariant === 'torture31';
   const isFreebet = activeVariant === 'freebet';
+  const isDuel = activeVariant === 'duel';
+  const duelPreBountyCheck = useMemo(
+    () => canUseDuelPreBounty(round, heroParticipant, game?.seats || []),
+    [round, heroParticipant, game?.seats]
+  );
+  const isHeroDuelPreBounty = Boolean(
+    isDuel &&
+    round?.phase === 'pre_bounty' &&
+    heroParticipant &&
+    !heroParticipant.duelPreBountyDone &&
+    duelPreBountyCheck.ok
+  );
+  const duelOppParticipant = useMemo(
+    () => (isDuel && round ? round.participants.find((pt) => pt.seat !== heroParticipant?.seat) : null),
+    [isDuel, round, heroParticipant?.seat]
+  );
+  const heroOverrideCheck = useMemo(
+    () => canUseDuelOverride(round, heroParticipant, game?.seats || []),
+    [round, heroParticipant, game?.seats]
+  );
+  const isHeroOverridePause = Boolean(
+    isDuel &&
+    round &&
+    (round.phase === 'player_turns' || round.phase === 'dealer_turn') &&
+    duelOppParticipant &&
+    round.participants[round.turnIndex]?.seat === duelOppParticipant.seat &&
+    heroOverrideCheck.ok &&
+    heroOverrideDismissedKey !== `${round.roundNumber}-${duelOppParticipant.duelAggressiveActions || 0}`
+  );
   const heroHasBlackjack = Boolean(
     heroParticipant &&
     heroParticipant.hands[0] &&
@@ -892,12 +1087,11 @@ export default function BotsMode() {
     (round.phase === 'player_turns' || (round.phase === 'dealer_turn' && round.level >= 2)) &&
     isHeroPlayTurn &&
     (heroCanSplitPair ||
-      (round.phase === 'player_turns' && canOverbookHand(heroParticipant, round.level, activeVariant)))
+      ((round.phase === 'player_turns' || (isDuel && round.phase === 'dealer_turn')) && canOverbookHand(heroParticipant, round.level, activeVariant)))
   );
   const heroIsOverbookLabel = Boolean(
     round?.level === 3 &&
-    round?.phase === 'player_turns' &&
-    !heroParticipant?.isDealer &&
+    (round?.phase === 'player_turns' || (isDuel && round?.phase === 'dealer_turn')) &&
     !heroCanSplitPair &&
     canOverbookHand(heroParticipant, round.level, activeVariant)
   );
@@ -1051,6 +1245,25 @@ export default function BotsMode() {
     setRound((curr) => (curr ? applyJunkPass(curr) : curr));
   }, [round, isHeroJunkTurn, heroParticipant]);
 
+  const handleDuelPreBounty = useCallback((actionType) => {
+    if (!round || !game || !heroParticipant) return;
+    const res = applyDuelPreBountyAction(round, heroParticipant.seat, actionType, game.seats);
+    setGame((prev) => (prev ? { ...prev, seats: res.nextSeats, centerBountyTokens: res.round.centerBountyTokens } : prev));
+    setRound(res.round);
+  }, [round, game, heroParticipant]);
+
+  const handleDuelOverride = useCallback(() => {
+    if (!round || !game || !heroParticipant || !heroOverrideCheck.ok) return;
+    const res = applyDuelOverride(round, heroParticipant.seat, game.seats);
+    setGame((prev) => (prev ? { ...prev, seats: res.nextSeats, centerBountyTokens: res.round.centerBountyTokens } : prev));
+    setRound(res.round);
+  }, [round, game, heroParticipant, heroOverrideCheck.ok]);
+
+  const handleDismissOverridePause = useCallback(() => {
+    if (!round || !duelOppParticipant) return;
+    setHeroOverrideDismissedKey(`${round.roundNumber}-${duelOppParticipant.duelAggressiveActions || 0}`);
+  }, [round, duelOppParticipant]);
+
   // Keyboard shortcuts:
   // Level 0: H = Hit, S = Stand
   // Level 1: Junk Chain: 1/2/3 = Swap card, Space = Pass, F = Fold; Play: H/S/P
@@ -1082,13 +1295,14 @@ export default function BotsMode() {
         if (heroHasBlackjack && !heroWaitingForUpcard) return;
 
         if (heroWaitingForUpcard) {
-          if (key === '1') {
+          const heroC0 = heroParticipant?.hands?.[0]?.cards || [];
+          if (key === '1' && !heroC0[0]?.faceUp) {
             e.preventDefault();
             handleJunkChoice(0);
-          } else if (key === '2') {
+          } else if (key === '2' && !heroC0[1]?.faceUp) {
             e.preventDefault();
             handleJunkChoice(1);
-          } else if (isT31 && key === '3') {
+          } else if (isT31 && key === '3' && !heroC0[2]?.faceUp) {
             e.preventDefault();
             handleJunkChoice(2);
           }
@@ -1112,7 +1326,7 @@ export default function BotsMode() {
           return;
         }
 
-        if (key === 'f' && heroFoldCheck.ok) {
+        if (round.level < 3 && key === 'f' && heroFoldCheck.ok) {
           e.preventDefault();
           handleFold();
           return;
@@ -1275,6 +1489,8 @@ export default function BotsMode() {
     const setupVariant = normalizeVariant(setupDraft.variant);
     const setupVariantMeta = VARIANT_META[setupVariant] || VARIANT_META.normal;
     const isFreebetSetup = setupVariant === 'freebet';
+    const isDuelSetup = setupVariant === 'duel';
+    const requiresL2Setup = isFreebetSetup || isDuelSetup;
     const isLevel0 = setupDraft.level === 0;
     return (
       <div className="min-h-screen bg-[#121417] text-white p-4 sm:p-6">
@@ -1321,7 +1537,9 @@ export default function BotsMode() {
                     ? 'e.g. Friday Night Torture 31'
                     : setupVariant === 'freebet'
                       ? 'e.g. Friday Night Torture Freebet'
-                      : 'e.g. Friday Night Torture Blackjack'
+                      : setupVariant === 'duel'
+                        ? 'e.g. Friday Night Torture Duel'
+                        : 'e.g. Friday Night Torture Blackjack'
                 }
                 className="w-full bg-[#0e1219] border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
               />
@@ -1349,13 +1567,14 @@ export default function BotsMode() {
 
             <div className="bg-[#151921] border border-slate-800 rounded-2xl p-4 shadow-xl">
               <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">
-                Seats ({setupDraft.seats === 2 ? 'Heads-up' : `${setupDraft.seats}-max`})
+                Seats ({isDuelSetup ? '2 Players · Heads-up Locked' : setupDraft.seats === 2 ? 'Heads-up' : `${setupDraft.seats}-max`})
               </div>
               <input
                 type="range"
                 min={2}
                 max={8}
-                value={Math.min(8, setupDraft.seats)}
+                disabled={isDuelSetup}
+                value={isDuelSetup ? 2 : Math.min(8, setupDraft.seats)}
                 onChange={(e) => {
                   const nextSeats = Math.min(8, Math.max(2, Number(e.target.value)));
                   setSetupDraft((s) => ({
@@ -1365,28 +1584,30 @@ export default function BotsMode() {
                     endLastStanding: Number(s.endLastStanding) > nextSeats ? String(nextSeats) : s.endLastStanding,
                   }));
                 }}
-                className="w-full accent-emerald-500 mt-2"
+                className="w-full accent-emerald-500 mt-2 disabled:opacity-45 disabled:cursor-not-allowed"
               />
               <div className="flex justify-between text-[10px] text-slate-500 mt-1">
                 <span>2 Players</span><span>8 Players</span>
               </div>
               <p className="text-[11px] text-slate-500 mt-2">
-                Dealer button starts on a random seat and rotates clockwise each round.
+                {isDuelSetup
+                  ? 'Torture Duel is strictly 2 players (CO vs BTN Dealer) with Sudden Death at 10 FP and a 4-round armed auto-forfeit rule.'
+                  : 'Dealer button starts on a random seat and rotates clockwise each round.'}
               </p>
             </div>
 
             <div className="bg-[#151921] border border-slate-800 rounded-2xl p-4 shadow-xl sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400">Level</div>
-                {isFreebetSetup && (
-                  <span className="text-[11px] font-semibold text-violet-300">
-                    Torture Freebet requires Level 2 or Level 3
+                {requiresL2Setup && (
+                  <span className={`text-[11px] font-semibold ${isDuelSetup ? 'text-amber-300' : 'text-violet-300'}`}>
+                    {isDuelSetup ? 'Torture Duel (Levels 2 & 3 Only)' : 'Torture Freebet requires Level 2 or Level 3'}
                   </span>
                 )}
               </div>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {LEVELS.map((lvl) => {
-                  const isDisabled = lvl.disabled || (isFreebetSetup && lvl.id < 2);
+              <div className={`grid sm:grid-cols-2 ${isDuelSetup ? 'lg:grid-cols-2' : 'lg:grid-cols-4'} gap-2.5`}>
+                {(isDuelSetup ? LEVELS.filter((lvl) => lvl.id >= 2) : LEVELS).map((lvl) => {
+                  const isDisabled = lvl.disabled || (requiresL2Setup && lvl.id < 2);
                   const active = setupDraft.level === lvl.id && !isDisabled;
                   return (
                     <button
@@ -1396,14 +1617,23 @@ export default function BotsMode() {
                       onClick={() => {
                         if (isDisabled) return;
                         setSetupError(null);
-                        setSetupDraft((s) => ({
-                          ...s,
-                          level: lvl.id,
-                          endConditionType:
-                            lvl.id === 0 && (s.endConditionType === 'forfeit_out' || s.endConditionType === 'fp_out' || s.endConditionType === 'last_standing')
-                              ? 'orbits'
-                              : s.endConditionType,
-                        }));
+                        setSetupDraft((s) => {
+                          const revertThresholdMode = lvl.id !== 3 && s.forfeitScoringMode === 'threshold_equal';
+                          return {
+                            ...s,
+                            level: lvl.id,
+                            forfeitScoringMode: lvl.id === 3 && !isDuelSetup ? s.forfeitScoringMode : 'linear',
+                            endFp: revertThresholdMode && s.endFp === '15' ? '6' : s.endFp,
+                            endLastStandingElimFp:
+                              revertThresholdMode && s.endLastStandingElimFp === '15'
+                                ? '6'
+                                : s.endLastStandingElimFp,
+                            endConditionType:
+                              lvl.id === 0 && (s.endConditionType === 'forfeit_out' || s.endConditionType === 'fp_out' || s.endConditionType === 'last_standing')
+                                ? 'orbits'
+                                : s.endConditionType,
+                          };
+                        });
                       }}
                       className={`p-3 rounded-xl border text-left transition-colors ${
                         isDisabled
@@ -1417,7 +1647,7 @@ export default function BotsMode() {
                         <span className="text-xs font-bold">{lvl.label}</span>
                         {isDisabled && (
                           <span className="text-[10px] font-semibold text-slate-500">
-                            {isFreebetSetup && lvl.id < 2 ? 'L2–3 only' : 'Disabled'}
+                            {requiresL2Setup && lvl.id < 2 ? 'L2–3 only' : 'Disabled'}
                           </span>
                         )}
                       </div>
@@ -1464,239 +1694,307 @@ export default function BotsMode() {
                 )}
               </div>
 
+              {setupDraft.level === 3 && !isDuelSetup && (
+                <div className="mb-3 rounded-xl bg-[#19202b] border border-slate-700/70 p-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-200">Forfeit Scoring (Level 3)</div>
+                    <div className="text-[11px] text-slate-400">
+                      {setupDraft.forfeitScoringMode === 'threshold_equal'
+                        ? 'Threshold-Equal: Triggering a forfeit awards FP equal to its score threshold (default FP-out: 15).'
+                        : 'Standard (Linear): Tier 1 = 1 FP, Tier 2 = 2 FP, Tier 3 = 3 FP, Tier 4 = 4 FP (default FP-out: 6).'}
+                    </div>
+                  </div>
+                  <div className="inline-flex rounded-lg bg-[#0e1219] border border-slate-700 p-0.5 shrink-0">
+                    {[
+                      { id: 'linear', label: 'Linear (1–4 FP)' },
+                      { id: 'threshold_equal', label: 'Threshold-Equal FP' },
+                    ].map((modeOpt) => {
+                      const active = (setupDraft.forfeitScoringMode || 'linear') === modeOpt.id;
+                      return (
+                        <button
+                          key={modeOpt.id}
+                          type="button"
+                          onClick={() => {
+                            setSetupError(null);
+                            setSetupDraft((s) => {
+                              const toThresholdEqual = modeOpt.id === 'threshold_equal';
+                              return {
+                                ...s,
+                                forfeitScoringMode: modeOpt.id,
+                                endFp: toThresholdEqual
+                                  ? (s.endFp === '6' ? '15' : s.endFp)
+                                  : (s.endFp === '15' ? '6' : s.endFp),
+                                endLastStandingElimFp: toThresholdEqual
+                                  ? (s.endLastStandingElimFp === '6' ? '15' : s.endLastStandingElimFp)
+                                  : (s.endLastStandingElimFp === '15' ? '6' : s.endLastStandingElimFp),
+                              };
+                            });
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-emerald-600/30 text-emerald-200 border border-emerald-500/60'
+                              : 'text-slate-400 hover:text-white border border-transparent'
+                          }`}
+                        >
+                          {modeOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {setupDraft.forfeits.length === 0 ? (
                 <p className="text-xs text-slate-500 py-2">No forfeits configured.</p>
               ) : (
                 <div className="grid sm:grid-cols-2 gap-2.5 mt-2">
-                  {setupDraft.forfeits.map((f, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-2 rounded-xl bg-[#19202b] border border-slate-700/70 p-2.5"
-                    >
-                      <span className="text-xs font-bold text-slate-400 shrink-0 w-7">#{idx + 1}</span>
-                      <div className="w-20 shrink-0">
+                  {setupDraft.forfeits.map((f, idx) => {
+                    const fpPreview =
+                      setupDraft.level === 3 && setupDraft.forfeitScoringMode === 'threshold_equal'
+                        ? (Number(f.threshold) || '?')
+                        : idx + 1;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-2 rounded-xl bg-[#19202b] border border-slate-700/70 p-2.5"
+                      >
+                        <span className="text-xs font-bold text-slate-400 shrink-0 w-7">#{idx + 1}</span>
+                        <div className="w-20 shrink-0">
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            disabled={isLevel0}
+                            value={f.threshold}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSetupDraft((s) => ({
+                                ...s,
+                                forfeits: s.forfeits.map((item, j) => (j === idx ? { ...item, threshold: val } : item)),
+                              }));
+                            }}
+                            aria-label={`Forfeit ${idx + 1} threshold`}
+                            placeholder="Score"
+                            className="w-full bg-[#0e1219] border border-slate-700 rounded-lg px-2 py-1.5 text-xs tabular-nums text-white disabled:cursor-not-allowed"
+                          />
+                        </div>
                         <input
-                          type="number"
-                          min={1}
-                          step={1}
+                          type="text"
                           disabled={isLevel0}
-                          value={f.threshold}
+                          value={f.label}
                           onChange={(e) => {
                             const val = e.target.value;
                             setSetupDraft((s) => ({
                               ...s,
-                              forfeits: s.forfeits.map((item, j) => (j === idx ? { ...item, threshold: val } : item)),
+                              forfeits: s.forfeits.map((item, j) => (j === idx ? { ...item, label: val } : item)),
                             }));
                           }}
-                          aria-label={`Forfeit ${idx + 1} threshold`}
-                          placeholder="Score"
-                          className="w-full bg-[#0e1219] border border-slate-700 rounded-lg px-2 py-1.5 text-xs tabular-nums text-white disabled:cursor-not-allowed"
+                          aria-label={`Forfeit ${idx + 1} punishment`}
+                          placeholder="Punishment name"
+                          className="flex-1 min-w-0 bg-[#0e1219] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 disabled:cursor-not-allowed"
                         />
+                        <span className="text-[11px] font-bold text-rose-300 tabular-nums shrink-0">
+                          {fpPreview} FP
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isLevel0}
+                          onClick={() => {
+                            setSetupDraft((s) => ({
+                              ...s,
+                              forfeits: s.forfeits.filter((_, j) => j !== idx),
+                            }));
+                          }}
+                          title="Remove forfeit"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
-                      <input
-                        type="text"
-                        disabled={isLevel0}
-                        value={f.label}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setSetupDraft((s) => ({
-                            ...s,
-                            forfeits: s.forfeits.map((item, j) => (j === idx ? { ...item, label: val } : item)),
-                          }));
-                        }}
-                        aria-label={`Forfeit ${idx + 1} punishment`}
-                        placeholder="Punishment name"
-                        className="flex-1 min-w-0 bg-[#0e1219] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 disabled:cursor-not-allowed"
-                      />
-                      <button
-                        type="button"
-                        disabled={isLevel0}
-                        onClick={() => {
-                          setSetupDraft((s) => ({
-                            ...s,
-                            forfeits: s.forfeits.filter((_, j) => j !== idx),
-                          }));
-                        }}
-                        title="Remove forfeit"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
 
             {/* End Condition */}
-            <div className="bg-[#151921] border border-slate-800 rounded-2xl p-4 shadow-xl sm:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                <div>
-                  <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400">
-                    End Condition
+            {!isDuelSetup && (
+              <div className="bg-[#151921] border border-slate-800 rounded-2xl p-4 shadow-xl sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400">
+                      End Condition
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Choose how the game ends automatically, or pick No Limit to play until finished manually.
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Choose how the game ends automatically, or pick No Limit to play until finished manually.
-                  </p>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                {END_CONDITION_CHOICES.map((opt) => {
-                  const disabled = Boolean(opt.requiresForfeits && isLevel0);
-                  const active = (setupDraft.endConditionType || 'orbits') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => {
-                        if (disabled) return;
-                        setSetupError(null);
-                        setSetupDraft((s) => ({ ...s, endConditionType: opt.id }));
-                      }}
-                      className={`p-2.5 rounded-xl border text-left transition-colors ${
-                        disabled
-                          ? 'bg-[#12161d] border-slate-800/80 text-slate-500 opacity-50 cursor-not-allowed'
-                          : active
-                            ? 'bg-emerald-600/20 border-emerald-500 text-emerald-100 cursor-pointer'
-                            : 'bg-[#1d2430] border-slate-700/60 text-slate-200 hover:bg-[#283244] cursor-pointer'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{opt.label}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">
-                        {disabled ? 'Levels 1–3 only' : (opt.id === 'rounds' ? `Default ${setupDraft.seats * 3}` : opt.hint)}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  {END_CONDITION_CHOICES.map((opt) => {
+                    const disabled = Boolean(opt.requiresForfeits && isLevel0);
+                    const active = (setupDraft.endConditionType || 'orbits') === opt.id;
+                    const hintText = disabled
+                      ? 'Levels 1–3 only'
+                      : opt.id === 'rounds'
+                        ? `Default ${setupDraft.seats * 3}`
+                        : opt.id === 'fp_out' && setupDraft.level === 3 && setupDraft.forfeitScoringMode === 'threshold_equal'
+                          ? 'Default 15 FP'
+                          : opt.hint;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => {
+                          if (disabled) return;
+                          setSetupError(null);
+                          setSetupDraft((s) => ({ ...s, endConditionType: opt.id }));
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-colors ${
+                          disabled
+                            ? 'bg-[#12161d] border-slate-800/80 text-slate-500 opacity-50 cursor-not-allowed'
+                            : active
+                              ? 'bg-emerald-600/20 border-emerald-500 text-emerald-100 cursor-pointer'
+                              : 'bg-[#1d2430] border-slate-700/60 text-slate-200 hover:bg-[#283244] cursor-pointer'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">
+                          {hintText}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {setupDraft.endConditionType && setupDraft.endConditionType !== 'none' && (
-                <div className="mt-3 space-y-3 rounded-xl bg-[#19202b] border border-slate-700/70 p-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="text-xs font-semibold text-slate-200 shrink-0" htmlFor="end-condition-value">
-                      {setupDraft.endConditionType === 'rounds'
-                        ? 'Exact # of rounds:'
-                        : setupDraft.endConditionType === 'orbits'
-                          ? 'Number of orbits:'
-                          : setupDraft.endConditionType === 'forfeit_out'
-                            ? 'Forfeits to end game:'
-                            : setupDraft.endConditionType === 'last_standing'
-                              ? 'Players left to end game:'
-                              : 'FP target to end game:'}
-                    </label>
-                    <input
-                      id="end-condition-value"
-                      type="number"
-                      min={1}
-                      max={setupDraft.endConditionType === 'last_standing' ? setupDraft.seats : undefined}
-                      step={1}
-                      value={
-                        setupDraft.endConditionType === 'rounds'
-                          ? setupDraft.endRounds
+                {setupDraft.endConditionType && setupDraft.endConditionType !== 'none' && (
+                  <div className="mt-3 space-y-3 rounded-xl bg-[#19202b] border border-slate-700/70 p-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs font-semibold text-slate-200 shrink-0" htmlFor="end-condition-value">
+                        {setupDraft.endConditionType === 'rounds'
+                          ? 'Exact # of rounds:'
                           : setupDraft.endConditionType === 'orbits'
-                            ? setupDraft.endOrbits
+                            ? 'Number of orbits:'
                             : setupDraft.endConditionType === 'forfeit_out'
-                              ? setupDraft.endForfeits
+                              ? 'Forfeits to end game:'
                               : setupDraft.endConditionType === 'last_standing'
-                                ? setupDraft.endLastStanding
-                                : setupDraft.endFp
-                      }
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSetupDraft((s) => {
-                          if (s.endConditionType === 'rounds') {
-                            return { ...s, endRounds: val, endRoundsCustom: true };
-                          }
-                          if (s.endConditionType === 'orbits') return { ...s, endOrbits: val };
-                          if (s.endConditionType === 'forfeit_out') return { ...s, endForfeits: val };
-                          if (s.endConditionType === 'last_standing') {
-                            if (val !== '' && Number(val) > s.seats) {
-                              return { ...s, endLastStanding: String(s.seats) };
-                            }
-                            return { ...s, endLastStanding: val };
-                          }
-                          return { ...s, endFp: val };
-                        });
-                      }}
-                      className="w-24 bg-[#0e1219] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-white focus:outline-none focus:border-emerald-500"
-                    />
-                    {setupDraft.endConditionType !== 'last_standing' && (
-                      <span className="text-[11px] text-slate-400">
-                        {setupDraft.endConditionType === 'rounds' &&
-                          `Default: 3 × ${setupDraft.seats} seats = ${setupDraft.seats * 3} rounds.`}
-                        {setupDraft.endConditionType === 'orbits' &&
-                          `1 orbit = ${setupDraft.seats} rounds (total ${(Number(setupDraft.endOrbits) || 0) * setupDraft.seats} rounds).`}
-                        {setupDraft.endConditionType === 'forfeit_out' &&
-                          'Ends when any player completes this many forfeits (forfeit count, not FP earned).'}
-                        {setupDraft.endConditionType === 'fp_out' &&
-                          'Ends when any player reaches this FP total.'}
-                      </span>
-                    )}
-                  </div>
-
-                  {setupDraft.endConditionType === 'last_standing' && (
-                    <div className="pt-2.5 border-t border-slate-700/60 flex flex-wrap items-center gap-3">
-                      <span className="text-xs font-semibold text-slate-200 shrink-0">Elimination condition:</span>
-                      <div className="inline-flex rounded-lg bg-[#0e1219] border border-slate-700 p-0.5">
-                        {[
-                          { id: 'forfeit_out', label: 'Forfeit-out' },
-                          { id: 'fp_out', label: 'FP-out' },
-                        ].map((elOpt) => {
-                          const active = (setupDraft.endLastStandingElimType || 'forfeit_out') === elOpt.id;
-                          return (
-                            <button
-                              key={elOpt.id}
-                              type="button"
-                              onClick={() => {
-                                setSetupError(null);
-                                setSetupDraft((s) => ({ ...s, endLastStandingElimType: elOpt.id }));
-                              }}
-                              className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
-                                active
-                                  ? 'bg-emerald-600/30 text-emerald-200 border border-emerald-500/60'
-                                  : 'text-slate-400 hover:text-white border border-transparent'
-                              }`}
-                            >
-                              {elOpt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <label className="text-xs font-semibold text-slate-300 shrink-0" htmlFor="last-standing-elim-amount">
-                        {(setupDraft.endLastStandingElimType || 'forfeit_out') === 'fp_out'
-                          ? 'FP to eliminate:'
-                          : 'Forfeits to eliminate:'}
+                                ? 'Players left to end game:'
+                                : 'FP target to end game:'}
                       </label>
                       <input
-                        id="last-standing-elim-amount"
+                        id="end-condition-value"
                         type="number"
                         min={1}
+                        max={setupDraft.endConditionType === 'last_standing' ? setupDraft.seats : undefined}
                         step={1}
-                        value={(setupDraft.endLastStandingElimType || 'forfeit_out') === 'fp_out'
-                          ? setupDraft.endLastStandingElimFp
-                          : setupDraft.endLastStandingElimForfeits}
+                        value={
+                          setupDraft.endConditionType === 'rounds'
+                            ? setupDraft.endRounds
+                            : setupDraft.endConditionType === 'orbits'
+                              ? setupDraft.endOrbits
+                              : setupDraft.endConditionType === 'forfeit_out'
+                                ? setupDraft.endForfeits
+                                : setupDraft.endConditionType === 'last_standing'
+                                  ? setupDraft.endLastStanding
+                                  : setupDraft.endFp
+                        }
                         onChange={(e) => {
                           const val = e.target.value;
-                          setSetupDraft((s) => (
-                            (s.endLastStandingElimType || 'forfeit_out') === 'fp_out'
-                              ? { ...s, endLastStandingElimFp: val }
-                              : { ...s, endLastStandingElimForfeits: val }
-                          ));
+                          setSetupDraft((s) => {
+                            if (s.endConditionType === 'rounds') {
+                              return { ...s, endRounds: val, endRoundsCustom: true };
+                            }
+                            if (s.endConditionType === 'orbits') return { ...s, endOrbits: val };
+                            if (s.endConditionType === 'forfeit_out') return { ...s, endForfeits: val };
+                            if (s.endConditionType === 'last_standing') {
+                              if (val !== '' && Number(val) > s.seats) {
+                                return { ...s, endLastStanding: String(s.seats) };
+                              }
+                              return { ...s, endLastStanding: val };
+                            }
+                            return { ...s, endFp: val };
+                          });
                         }}
-                        className="w-20 bg-[#0e1219] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-white focus:outline-none focus:border-emerald-500"
+                        className="w-24 bg-[#0e1219] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-white focus:outline-none focus:border-emerald-500"
                       />
-                      <span className="text-[11px] text-slate-400">
-                        {(setupDraft.endLastStandingElimType || 'forfeit_out') === 'fp_out'
-                          ? `Ends when ${setupDraft.endLastStanding || 1} or fewer active players remain (eliminated upon reaching ${setupDraft.endLastStandingElimFp || 6} FP).`
-                          : `Ends when ${setupDraft.endLastStanding || 1} or fewer active players remain (eliminated upon completing ${setupDraft.endLastStandingElimForfeits || 3} forfeit(s)).`}
-                      </span>
+                      {setupDraft.endConditionType !== 'last_standing' && (
+                        <span className="text-[11px] text-slate-400">
+                          {setupDraft.endConditionType === 'rounds' &&
+                            `Default: 3 × ${setupDraft.seats} seats = ${setupDraft.seats * 3} rounds.`}
+                          {setupDraft.endConditionType === 'orbits' &&
+                            `1 orbit = ${setupDraft.seats} rounds (total ${(Number(setupDraft.endOrbits) || 0) * setupDraft.seats} rounds).`}
+                          {setupDraft.endConditionType === 'forfeit_out' &&
+                            'Ends when any player completes this many forfeits (forfeit count, not FP earned).'}
+                          {setupDraft.endConditionType === 'fp_out' &&
+                            'Ends when any player reaches this FP total.'}
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
+
+                    {setupDraft.endConditionType === 'last_standing' && (
+                      <div className="pt-2.5 border-t border-slate-700/60 flex flex-wrap items-center gap-3">
+                        <span className="text-xs font-semibold text-slate-200 shrink-0">Elimination condition:</span>
+                        <div className="inline-flex rounded-lg bg-[#0e1219] border border-slate-700 p-0.5">
+                          {[
+                            { id: 'forfeit_out', label: 'Forfeit-out' },
+                            { id: 'fp_out', label: 'FP-out' },
+                          ].map((elOpt) => {
+                            const active = (setupDraft.endLastStandingElimType || 'forfeit_out') === elOpt.id;
+                            return (
+                              <button
+                                key={elOpt.id}
+                                type="button"
+                                onClick={() => {
+                                  setSetupError(null);
+                                  setSetupDraft((s) => ({ ...s, endLastStandingElimType: elOpt.id }));
+                                }}
+                                className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-emerald-600/30 text-emerald-200 border border-emerald-500/60'
+                                    : 'text-slate-400 hover:text-white border border-transparent'
+                                }`}
+                              >
+                                {elOpt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <label className="text-xs font-semibold text-slate-300 shrink-0" htmlFor="last-standing-elim-amount">
+                          {(setupDraft.endLastStandingElimType || 'forfeit_out') === 'fp_out'
+                            ? 'FP to eliminate:'
+                            : 'Forfeits to eliminate:'}
+                        </label>
+                        <input
+                          id="last-standing-elim-amount"
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={(setupDraft.endLastStandingElimType || 'forfeit_out') === 'fp_out'
+                            ? setupDraft.endLastStandingElimFp
+                            : setupDraft.endLastStandingElimForfeits}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setSetupDraft((s) => (
+                              (s.endLastStandingElimType || 'forfeit_out') === 'fp_out'
+                                ? { ...s, endLastStandingElimFp: val }
+                                : { ...s, endLastStandingElimForfeits: val }
+                            ));
+                          }}
+                          className="w-20 bg-[#0e1219] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-white focus:outline-none focus:border-emerald-500"
+                        />
+                        <span className="text-[11px] text-slate-400">
+                          {(setupDraft.endLastStandingElimType || 'forfeit_out') === 'fp_out'
+                            ? `Ends when ${setupDraft.endLastStanding || 1} or fewer active players remain (eliminated upon reaching ${setupDraft.endLastStandingElimFp || (setupDraft.level === 3 && setupDraft.forfeitScoringMode === 'threshold_equal' ? 15 : 6)} FP).`
+                            : `Ends when ${setupDraft.endLastStanding || 1} or fewer active players remain (eliminated upon completing ${setupDraft.endLastStandingElimForfeits || 3} forfeit(s)).`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {setupError && (
@@ -1752,7 +2050,6 @@ export default function BotsMode() {
                         ? `Round ${game.roundNumber} · ${game.seats.filter((s) => !s.eliminated).length}/${game.seats.length} Alive (End ≤${game.endCondition.value} · Elim ${game.endCondition.eliminationValue || game.forfeits?.length || 1}${game.endCondition.eliminationType === 'fp_out' ? ' FP' : 'F'})`
                         : `Round ${game.roundNumber}`}
             </span>
-            <span className="text-xs tabular-nums text-slate-400">Deck {round?.deck?.length ?? 52}/52</span>
           </div>
           <div className="flex flex-wrap items-center gap-1">
             <button
@@ -1831,7 +2128,7 @@ export default function BotsMode() {
                         {s.eliminated && <span className="ml-1.5 text-[10px] text-rose-400 font-bold">OUT</span>}
                       </td>
                       {game.level >= 1 && <td className="py-2 px-3 text-right tabular-nums text-amber-300 font-bold">{s.fp || 0}</td>}
-                      <td className="py-2 px-3 text-right tabular-nums text-slate-200">{formatScore(s.score)}</td>
+                      <td className={game.level >= 2 && (s.activeFloor ?? STANDARD_FLOOR_L2) < STANDARD_FLOOR_L2 ? "py-2 px-3 text-right tabular-nums text-cyan-300 font-bold" : "py-2 px-3 text-right tabular-nums text-slate-200"}>{formatScore(s.score)}</td>
                       {game.level === 1 && <td className="py-2 px-3 text-right tabular-nums font-bold text-emerald-300">{formatScore(s.finalScore)}</td>}
                     </tr>
                   ))}
@@ -1878,14 +2175,23 @@ export default function BotsMode() {
                     {activeVariant !== 'normal' ? `${VARIANT_META[activeVariant]?.label} · ` : ''}Level {game.level} · Round {round?.roundNumber || 1}
                   </div>
                   <div className="text-xs sm:text-sm font-semibold text-white max-w-[260px]">
-                    {round?.phase === 'junk_chain'
-                      ? (round.level === 3 && !activeActor?.pressDone ? 'Press · Junk Chain' : 'Junk Chain')
-                      : round?.phase === 'player_turns'
-                        ? 'Player Turns'
-                        : round?.phase === 'dealer_turn'
-                          ? 'Dealer Turn'
-                          : 'Round Complete'}
+                    {round?.phase === 'pre_bounty'
+                      ? 'Pre-Round Bounty Cash-In'
+                      : round?.phase === 'junk_chain'
+                        ? (round.level === 3 && !activeActor?.pressDone ? 'Press · Junk Chain' : 'Junk Chain')
+                        : round?.phase === 'player_turns'
+                          ? 'Player Turns'
+                          : round?.phase === 'dealer_turn'
+                            ? 'Dealer Turn'
+                            : 'Round Complete'}
                   </div>
+                  {isDuel && (
+                    <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-950/75 border border-amber-500/40 text-[10px] font-bold text-amber-200">
+                      <span>Bounty Pot:</span>
+                      <span className="tabular-nums text-amber-300">{round?.centerBountyTokens ?? game?.centerBountyTokens ?? 0}/5</span>
+                      <span className="text-amber-400/70">· 10 FP Sudden Death</span>
+                    </div>
+                  )}
 
                   {round?.phase === 'junk_chain' && round.level >= 2 && round.junkCards?.length > 0 && (
                     <div className="flex flex-col items-center gap-1 mt-1">
@@ -1985,7 +2291,7 @@ export default function BotsMode() {
                                   const effectiveFaceUp = p.isHero
                                     ? (round?.level < 3
                                         ? true
-                                        : (p.pressDone || round?.phase !== 'junk_chain' ? true : cIdx === 0))
+                                        : (p.pressDone ? true : cIdx === 0))
                                     : c.faceUp;
                                   const showSlotLabel =
                                     p.isHero &&
@@ -1996,6 +2302,13 @@ export default function BotsMode() {
                                     cIdx < (isT31 ? 3 : 2)
                                       ? `[${cIdx + 1}]`
                                       : null;
+                                  const cardMultTag =
+                                    c.multTag ||
+                                    ((h.isDoubled || h.isFreeDoubled) && cIdx === h.cards.length - 1
+                                      ? 2
+                                      : h.isTripled && cIdx >= h.cards.length - 2
+                                        ? 3
+                                        : null);
                                   return (
                                     <CardChip
                                       key={`${hIdx}-${cIdx}-${c.rank}${c.suit}`}
@@ -2004,6 +2317,8 @@ export default function BotsMode() {
                                       delay={cIdx * 60}
                                       label={showSlotLabel}
                                       hiddenFromTable={Boolean(p.isHero && effectiveFaceUp && !c.faceUp && round?.phase !== 'round_over')}
+                                      multTag={cardMultTag}
+                                      isFreeDouble={Boolean(h.isFreeDoubled)}
                                     />
                                   );
                                 })}
@@ -2034,7 +2349,11 @@ export default function BotsMode() {
                                     ? 'bg-amber-500/25 border border-amber-400/50 text-amber-200'
                                     : 'bg-slate-800 border border-slate-600/60 text-slate-300'
                                 }`}
-                                title={mustExposeL2 ? `${roleLabel}: Exposes 1 upcard` : `${roleLabel}: Secret hole cards`}
+                                title={
+                                  mustExposeL2
+                                    ? `${roleLabel}: Exposes ${seatExposureCount(round, p)} upcard${seatExposureCount(round, p) > 1 ? 's' : ''}`
+                                    : `${roleLabel}: Secret hole cards`
+                                }
                               >
                                 {roleLabel}
                               </span>
@@ -2126,7 +2445,20 @@ export default function BotsMode() {
                           )}
 
                           {seatRecord?.forfeitArmed && (
-                            <div className="text-[8px] font-bold text-rose-400 leading-tight">FORFEIT ARMED</div>
+                            <div className="text-[8px] font-bold text-rose-400 leading-tight">
+                              {isDuel ? `ARMED (${seatRecord.armedRoundsStreak || 0}/4)` : 'FORFEIT ARMED'}
+                            </div>
+                          )}
+                          {isDuel && (
+                            <div className="flex items-center justify-center gap-1 text-[8px] font-bold leading-tight mt-0.5">
+                              <span className="text-amber-300">Bounty: {seatRecord?.bountyTokens || 0}</span>
+                              {(seatRecord?.duelWinStreak || 0) > 0 && (
+                                <span className="text-orange-300">· {seatRecord.duelWinStreak}/3</span>
+                              )}
+                              {p.duelShieldActive && (
+                                <span className="text-cyan-300">· SHIELD</span>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>
@@ -2169,6 +2501,7 @@ export default function BotsMode() {
                           onClick={() => {
                             const latestRh = roundHistory[0] || {
                               roundNumber: round.roundNumber,
+                              duelWinnerName: round.duelWinnerName || null,
                               dealerName: round.participants.find((p) => p.isDealer)?.name || 'Dealer',
                               curseLabel: round.level === 3 && round.curseCard ? describeCurse(round.curseCard)?.shortLabel : null,
                               level: game.level,
@@ -2211,6 +2544,66 @@ export default function BotsMode() {
                           className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm cursor-pointer whitespace-nowrap shrink-0 shadow-lg"
                         >
                           {game?.endReason ? 'Final Standings' : 'Next Round'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : isHeroDuelPreBounty ? (
+                    <div className="space-y-2">
+                      <div className="text-center text-xs text-amber-300 font-semibold">
+                        Bounty Cash-In ({duelPreBountyCheck.tokens} Bounty Tokens) — Before the Junk Chain, spend 3 Tokens or save them:
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          data-action="duel-erase"
+                          disabled={!duelPreBountyCheck.canErase}
+                          title={duelPreBountyCheck.canErase ? 'Spend 3 Bounty Tokens to subtract 3 Forfeit Points' : 'Requires at least 1 FP'}
+                          onClick={() => handleDuelPreBounty('erase_past')}
+                          className="flex-1 min-w-[140px] py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                        >
+                          Erase the Past (-3 FP)
+                        </button>
+                        <button
+                          type="button"
+                          data-action="duel-shield"
+                          disabled={!duelPreBountyCheck.canShield}
+                          title="Spend 3 Bounty Tokens to score +0 instead of your next Bust or Loss this round"
+                          onClick={() => handleDuelPreBounty('shield')}
+                          className="flex-1 min-w-[140px] py-3 rounded-xl bg-cyan-700 hover:bg-cyan-600 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                        >
+                          The Shield (+0 Next Loss/Bust)
+                        </button>
+                        <button
+                          type="button"
+                          data-action="duel-skip"
+                          onClick={() => handleDuelPreBounty('skip')}
+                          className="flex-1 min-w-[120px] py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-slate-200 font-bold text-sm cursor-pointer whitespace-nowrap"
+                        >
+                          Save Tokens
+                        </button>
+                      </div>
+                    </div>
+                  ) : isHeroOverridePause ? (
+                    <div className="space-y-2">
+                      <div className="text-center text-xs text-amber-300 font-semibold">
+                        The Override Window ({heroOverrideCheck.tokens ?? duelPreBountyCheck.tokens ?? 3}+ Bounty Tokens · Opponent Actions: {duelOppParticipant?.duelAggressiveActions || 0}/2)
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          data-action="duel-override"
+                          onClick={handleDuelOverride}
+                          className="flex-1 min-w-[160px] py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                        >
+                          The Override (3 Tokens — Redraw Opp)
+                        </button>
+                        <button
+                          type="button"
+                          data-action="duel-override-pass"
+                          onClick={handleDismissOverridePause}
+                          className="flex-1 min-w-[140px] py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-slate-200 font-bold text-sm cursor-pointer whitespace-nowrap"
+                        >
+                          Let {duelOppParticipant?.name || 'Opponent'} Act
                         </button>
                       </div>
                     </div>
@@ -2262,40 +2655,51 @@ export default function BotsMode() {
                       Acting in the Junk Chain…
                     </div>
                   ) : isHeroJunkTurn ? (
-                    heroWaitingForUpcard ? (
-                      <div className="space-y-2">
-                        <div className="text-center text-xs text-amber-300 font-semibold">
-                          {round.level >= 2
-                            ? `${heroParticipant?.isDealer ? 'D (Dealer)' : (getPositionRole(round, heroParticipant.seat) || 'Exposing seat')} — choose which of your cards becomes your Upcard:`
-                            : 'You are the Dealer — choose which of your cards becomes your Upcard:'}
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleJunkChoice(0)}
-                            className="flex-1 py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-emerald-300 font-bold text-sm cursor-pointer whitespace-nowrap"
-                          >
-                            Card 1 Upcard [1]
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleJunkChoice(1)}
-                            className="flex-1 py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-emerald-300 font-bold text-sm cursor-pointer whitespace-nowrap"
-                          >
-                            Card 2 Upcard [2]
-                          </button>
-                          {isT31 && (
+                    heroWaitingForUpcard ? (() => {
+                      const reqUp = seatExposureCount(round, heroParticipant);
+                      const heroCards = heroParticipant?.hands?.[0]?.cards || [];
+                      const curExposed = heroCards.filter((c) => c.faceUp).length;
+                      const roleTag = heroParticipant?.isDealer ? 'D (Dealer)' : (getPositionRole(round, heroParticipant.seat) || 'Exposing seat');
+                      return (
+                        <div className="space-y-2">
+                          <div className="text-center text-xs text-amber-300 font-semibold">
+                            {round.level >= 2
+                              ? reqUp > 1
+                                ? `${roleTag} — choose Upcard ${curExposed + 1} of ${reqUp}:`
+                                : `${roleTag} — choose which of your cards becomes your Upcard:`
+                              : 'You are the Dealer — choose which of your cards becomes your Upcard:'}
+                          </div>
+                          <div className="flex gap-2">
                             <button
                               type="button"
-                              onClick={() => handleJunkChoice(2)}
-                              className="flex-1 py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-emerald-300 font-bold text-sm cursor-pointer whitespace-nowrap"
+                              disabled={Boolean(heroCards[0]?.faceUp)}
+                              onClick={() => handleJunkChoice(0)}
+                              className="flex-1 py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700/60 text-emerald-300 font-bold text-sm cursor-pointer whitespace-nowrap"
                             >
-                              Card 3 Upcard [3]
+                              {heroCards[0]?.faceUp ? 'Card 1 (Exposed)' : 'Card 1 Upcard [1]'}
                             </button>
-                          )}
+                            <button
+                              type="button"
+                              disabled={Boolean(heroCards[1]?.faceUp)}
+                              onClick={() => handleJunkChoice(1)}
+                              className="flex-1 py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700/60 text-emerald-300 font-bold text-sm cursor-pointer whitespace-nowrap"
+                            >
+                              {heroCards[1]?.faceUp ? 'Card 2 (Exposed)' : 'Card 2 Upcard [2]'}
+                            </button>
+                            {isT31 && (
+                              <button
+                                type="button"
+                                disabled={Boolean(heroCards[2]?.faceUp)}
+                                onClick={() => handleJunkChoice(2)}
+                                className="flex-1 py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700/60 text-emerald-300 font-bold text-sm cursor-pointer whitespace-nowrap"
+                              >
+                                {heroCards[2]?.faceUp ? 'Card 3 (Exposed)' : 'Card 3 Upcard [3]'}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ) : swapBothSelectingPair && round.level >= 2 && isT31 ? (
+                      );
+                    })() : swapBothSelectingPair && round.level >= 2 && isT31 ? (
                       <div className="space-y-2">
                         <div className="text-center text-xs text-purple-200 font-semibold">
                           Switch Both (A &amp; B) — choose which 2 cards to swap out (keep the 3rd):
@@ -2337,7 +2741,11 @@ export default function BotsMode() {
                     ) : round.level >= 2 && !heroParticipant?.isJunkBlind && heroInspectedList.length === 0 && (round.junkCards?.length || 0) >= 2 ? (
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
-                          <span>Junk Chain — look at 1 Junk Card, Switch Both [B], Pass, or Fold:</span>
+                          <span>
+                            {round.level === 3
+                              ? 'Junk Chain — look at 1 Junk Card, Switch Both [B], or Pass:'
+                              : 'Junk Chain — look at 1 Junk Card, Switch Both [B], Pass, or Fold:'}
+                          </span>
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -2370,7 +2778,7 @@ export default function BotsMode() {
                           >
                             Pass [Space]
                           </button>
-                          {!heroParticipant?.isDealer && (
+                          {round.level < 3 && !heroParticipant?.isDealer && (
                             <button
                               type="button"
                               data-action="fold"
@@ -2383,7 +2791,7 @@ export default function BotsMode() {
                             </button>
                           )}
                         </div>
-                        {!heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
+                        {round.level < 3 && !heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
                           <div className="text-center text-[11px] text-slate-400">
                             Fold disabled: {heroFoldCheck.reason}
                           </div>
@@ -2416,7 +2824,9 @@ export default function BotsMode() {
                           <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
                             <span>
                               {blind
-                                ? 'Junk-Blind: Swap blindly, Switch Both [B], Pass [Space], or Fold [F]:'
+                                ? round.level === 3
+                                  ? 'Junk-Blind: Swap blindly, Switch Both [B], or Pass [Space]:'
+                                  : 'Junk-Blind: Swap blindly, Switch Both [B], Pass [Space], or Fold [F]:'
                                 : isAInspected && isBInspected
                                   ? `Both Junk Cards A & B revealed (${heroParticipant?.isDealer ? 'D' : getPositionRole(round, heroParticipant.seat)}): Choose action:`
                                   : `Inspected Junk ${isAInspected ? 'A' : 'B'} revealed. Choose action:`}
@@ -2456,7 +2866,7 @@ export default function BotsMode() {
                             >
                               Pass [Space]
                             </button>
-                            {!heroParticipant?.isDealer && (
+                            {round.level < 3 && !heroParticipant?.isDealer && (
                               <button
                                 type="button"
                                 data-action="fold"
@@ -2469,7 +2879,7 @@ export default function BotsMode() {
                               </button>
                             )}
                           </div>
-                          {!heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
+                          {round.level < 3 && !heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
                             <div className="text-center text-[11px] text-slate-400">
                               Fold disabled: {heroFoldCheck.reason}
                             </div>
@@ -2592,16 +3002,16 @@ export default function BotsMode() {
                             {heroIsOverbookLabel ? 'Overbook (P)' : heroIsFreeSplitLabel ? 'Free Split (P)' : 'Split (P)'}
                           </button>
                         )}
-                        {round.level >= 2 && (
+                        {round.level >= 2 && !isHeroDealerTurn && (
                           <button
                             type="button"
                             data-action="double"
                             disabled={!heroCanDouble}
                             title={isT31
-                              ? 'Double Down (D): Deal 1 card — Win scores -2, Loss/Bust is shielded at +1 (allowed after 0 or 1 hit)'
+                              ? 'Double Down (D): Deal 1 card — Win scores -2, Bust or Loss vs Dealer scores +2 (Loss if Dealer busted/tied stays +1; allowed after 0 or 1 hit)'
                               : isFreebet
                                 ? 'Free Double (D): Deal 1 card — Win scores -2, Loss/Bust stays +1'
-                                : 'Double Down (D): Deal 1 card — Win scores -2, Loss/Bust is shielded at +1'}
+                                : 'Double Down (D): Deal 1 card — Win scores -2, Bust or Loss vs Dealer scores +2 (Loss if Dealer busted/tied stays +1)'}
                             onClick={handleDouble}
                             className={`flex-1 py-3 rounded-xl disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap ${
                               isFreebet ? 'bg-violet-600 hover:bg-violet-500' : 'bg-cyan-600 hover:bg-cyan-500'
@@ -2620,6 +3030,17 @@ export default function BotsMode() {
                             className="flex-1 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer whitespace-nowrap"
                           >
                             Triple (T)
+                          </button>
+                        )}
+                        {isDuel && heroOverrideCheck.ok && (
+                          <button
+                            type="button"
+                            data-action="duel-override"
+                            title="Spend 3 Bounty Tokens to force your opponent to redraw a fresh 2-card hand (Opp aggressive actions < 2)"
+                            onClick={handleDuelOverride}
+                            className="flex-1 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                          >
+                            Override (3T)
                           </button>
                         )}
                       </div>
@@ -2654,8 +3075,9 @@ export default function BotsMode() {
                         {idx + 1}. {s.name}
                         {s.seat === game.dealerSeat && !s.eliminated && <span className="ml-1 text-[9px] text-amber-300 font-bold">(D)</span>}
                         {s.eliminated && <span className="ml-1 text-[9px] text-rose-400 font-bold">OUT</span>}
+                        {isDuel && <span className="ml-1 text-[9px] text-amber-300/90 font-semibold">· {s.bountyTokens || 0}T</span>}
                       </span>
-                      <span className="tabular-nums font-bold text-emerald-300 shrink-0 ml-2">
+                      <span className={`tabular-nums font-bold shrink-0 ml-2 ${game.level >= 2 && (s.activeFloor ?? STANDARD_FLOOR_L2) < STANDARD_FLOOR_L2 ? 'text-cyan-300' : 'text-emerald-300'}`}>
                         {game.level === 1
                           ? `${formatScore(s.finalScore)} (${s.fp || 0} FP · ${formatScore(s.score)})`
                           : game.level >= 2
@@ -2665,16 +3087,26 @@ export default function BotsMode() {
                     </div>
                   ))}
                 </div>
+                {isDuel && (
+                  <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-amber-300 font-semibold">
+                    <span>Center Bounty Pot</span>
+                    <span className="tabular-nums">{round?.centerBountyTokens ?? game.centerBountyTokens ?? 0} / 5 Coins</span>
+                  </div>
+                )}
               </div>
 
               {game.level >= 1 && game.forfeits?.length > 0 && (
                 <div className="bg-[#151921] border border-slate-800 rounded-2xl p-3 shadow-xl">
-                  <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">Forfeits</div>
+                  <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">
+                    Forfeits{game.level === 3 && game.forfeitScoringMode === 'threshold_equal' ? ' · Threshold-Equal' : ''}
+                  </div>
                   <div className="space-y-1 text-[11px]">
                     {game.forfeits.map((f, i) => (
                       <div key={i} className="flex items-center justify-between text-slate-300">
                         <span className="truncate">{f.label}</span>
-                        <span className="tabular-nums text-rose-300 font-bold ml-2">Score {f.threshold} ({i + 1} FP)</span>
+                        <span className="tabular-nums text-rose-300 font-bold ml-2">
+                          Score {f.threshold} ({game.level === 3 && game.forfeitScoringMode === 'threshold_equal' ? f.threshold : i + 1} FP)
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -2841,7 +3273,7 @@ export default function BotsMode() {
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 text-xs text-emerald-100 space-y-1 leading-relaxed">
                 <div className="font-bold text-emerald-300 uppercase tracking-wider text-[10px]">Torture 31 Overrides</div>
                 <p><strong>Target 31 &amp; 3-Card Deal:</strong> Bust above 31. Start with 3 cards (Level 0 Dealer: 2 up, 1 down). <strong>Blackjack (A-10-10)</strong> is an <strong>Ace + any two 10-value cards (10, J, Q, or K)</strong>; any other 31 (such as A-A-9 or 4+-card 31) is a regular 31 and <strong>loses to a Blackjack</strong>.</p>
-                <p><strong>S27 Dealer &amp; Splits:</strong> Dealer plays S27 in Levels 0–1. Standard Split allows <strong>any pair to split into two 3-card hands</strong> (Hand 1 keeps paired card #1 + 3rd card + 1 new card; Hand 2 keeps paired card #2 + 2 new cards), or <strong>3 equal-value cards to split into three 3-card hands</strong>. On any split or Overbook, <strong>Pair Splits only show the pair</strong> while <strong>3-of-a-Kind, Sextuple Splits, and Overbook show the full hand</strong>; the <strong>2nd and 3rd cards in each split hand are dealt face down</strong>, and <strong>all hits are face up</strong>. Winning both split hands scores <strong>Split Sweep (=-3)</strong>; winning all 3 hands scores <strong>Triple Split Sweep (=-4, Breakthrough)</strong>. Levels 2–3 feature <strong>Double Down (D)</strong> (+1 card; Win -2, Loss/Bust shielded at +1; allowed after 0 or 1 hit), <strong>Triple Down (T)</strong> (+2 cards; Win -3, Loss/Bust shielded at +2; 0 hits only; 6&times; win / 4&times; loss with Press), and mandatory <strong>Sextuple Splits</strong> (2 three-of-a-kinds or 3 pairs into 6 hands).</p>
+                <p><strong>S27 Dealer &amp; Splits:</strong> Dealer plays S27 in Levels 0–1. Standard Split allows <strong>any pair to split into two 3-card hands</strong> (Hand 1 keeps paired card #1 + 3rd card + 1 new card; Hand 2 keeps paired card #2 + 2 new cards), or <strong>3 equal-value cards to split into three 3-card hands</strong>. On any split or Overbook, <strong>Pair Splits only show the pair</strong> while <strong>3-of-a-Kind, Sextuple Splits, and Overbook show the full hand</strong>; the <strong>2nd and 3rd cards in each split hand are dealt face down</strong>, and <strong>all hits are face up</strong>. Winning both split hands scores <strong>Split Sweep (=-3)</strong>; winning all 3 hands scores <strong>Triple Split Sweep (=-4, Breakthrough)</strong>. Levels 2–3 feature <strong>Double Down (D)</strong> (+1 card; Win -2, Bust or Loss vs Dealer +2, Loss if Dealer busted/tied +1; allowed after 0 or 1 hit), <strong>Triple Down (T)</strong> (+2 cards; Win -3, Loss/Bust shielded at +2; 0 hits only; 6&times; win / 4&times; loss with Press), and mandatory <strong>Sextuple Splits</strong> (2 three-of-a-kinds or 3 pairs into 6 hands).</p>
                 <p><strong>Junk &amp; Play Shortcuts:</strong> Swap with <strong>1–3</strong> in L1 (<strong>Space</strong>/<strong>D</strong> Pass, <strong>F</strong> Fold). In L2–3, 1-card seats first press <strong>1/2</strong> to inspect Junk A/B, then <strong>1–3</strong> = A&harr;1–3, <strong>4–6</strong> = B&harr;1–3, <strong>Switch Both [B]</strong> &rarr; <strong>1</strong> (1&amp;2), <strong>2</strong> (1&amp;3), or <strong>3</strong> (2&amp;3), <strong>Space</strong> Pass, <strong>F</strong> Fold; Upcard uses <strong>1–3</strong>. Standard Blackjack scoring applies (<strong>=-1</strong> in L0, <strong>=-2</strong> in L1, <strong>Sole BJ -3 / BJ -2 / Two+ BJs =-4</strong> in L2–3).</p>
               </div>
             )}
@@ -2851,6 +3283,14 @@ export default function BotsMode() {
                 <p><strong>Free Splits (All Pairs Except Any 10s):</strong> Pairs from <strong>2-2 through 9-9 and A-A</strong> split for free—Hand 1 plays at normal stakes (<strong>Win -1</strong>, <strong>Loss/Bust +1</strong>), while Hand 2 is <strong>Free</strong> (<strong>Win -1</strong>, <strong>BJ -2/-3</strong>, <strong>Loss +0</strong>, <strong>Bust +0</strong>), so losing both hands scores <strong>+1</strong> total. Similar to casino Free Bet Blackjack, splitting any 10-value cards (including <strong>10-10, J-J, Q-Q, K-K, and mixed 10s like K-Q</strong>) is <strong>not free</strong> and requires a standard paid split. Winning both hands scores <strong>Split Sweep (=-3)</strong>.</p>
                 <p><strong>Free Double Down (D):</strong> All doubles are free—winning scores <strong>-2</strong>, while losing or busting scores <strong>+1</strong> as normal (or <strong>Lose No-BJ Dealer +2</strong> if applicable).</p>
                 <p><strong>Dealer 22 Push (+1):</strong> If and only if the Dealer busts on exact <strong>22</strong>, all non-busted, non-Blackjack player hands push and score <strong>+1</strong>. When the Dealer does not land on 22, middle pushes stay <strong>+0</strong>.</p>
+              </div>
+            )}
+            {isDuel && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3 text-xs text-amber-100 space-y-1 leading-relaxed">
+                <div className="font-bold text-amber-300 uppercase tracking-wider text-[10px]">Torture Duel Overrides (2 Players · Levels 2–3 Only)</div>
+                <p><strong>Heads-Up Setup &amp; Direct Scoring:</strong> Strictly <strong>CO vs BTN (Dealer)</strong>, rotating every round. BTN exposes 1 card (2 Junk reads); CO stays hidden (1 Junk read). Direct 1v1 scoring: <strong>Win -1</strong>, <strong>Loss +1</strong>, <strong>Push +0</strong>, <strong>Bust +1</strong> (all doubled when Pressed). There is <strong>no Dealer No-BJ Win (-2/+2)</strong>.</p>
+                <p><strong>Bounty Tokens (5-Token Pot):</strong> Each hand winner claims <strong>1 Bounty Token</strong> from the center pot; winning <strong>3 rounds in a row</strong> grants <strong>+1 free Token</strong>. Spend <strong>3 Tokens</strong> before Junk Chain for <strong>Erase the Past (-3 FP)</strong> or <strong>The Shield (+0 next Bust/Loss)</strong>, or after Junk Chain before the opponent takes 2 aggressive actions (Hit/Split/Overbook/Double) for <strong>The Override</strong> (force redraw).</p>
+                <p><strong>Level 3 Duel &amp; Sudden Death:</strong> Table Curses apply to both seats, and <strong>both CO and BTN</strong> can Overbook (+1), Press, and Quad Split. Being armed for <strong>4 rounds in a row</strong> auto-collects your highest reached forfeit&apos;s FP. Reaching <strong>10 Total FP</strong> ends the game immediately (lower FP wins; lower Score breaks ties).</p>
               </div>
             )}
             {game.level === 0 ? (
@@ -2870,17 +3310,17 @@ export default function BotsMode() {
             ) : game.level === 2 ? (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
                 <p><strong>Fresh Deck &amp; Fold / Junk-Blind:</strong> Reshuffles a fresh 52-card deck every round. On your Junk turn, after viewing your cards and Junk Card (unless Junk-Blind), you may Fold (<strong>F</strong>) for 0 change, keeping your cards hidden and passing Junk unchanged. Folding makes you <strong>Junk-Blind</strong> for your next non-Dealer Junk turn (if you are Dealer next, Junk-Blind carries through to your following non-Dealer turn).</p>
-                <p><strong>Positions &amp; Hand Exposure:</strong> Backward from Dealer (<strong>D / BTN</strong>): <strong>CO</strong> (2nd), <strong>HJ</strong> (3rd), <strong>LJ</strong> (4th), <strong>UTG</strong> (5th), <strong>-1 / -2 / -3</strong>. Only these positions expose 1 upcard (choosing Card 1–{isT31 ? '3' : '2'} after their Junk action): <strong>2–4 max:</strong> BTN; <strong>5–6 max:</strong> BTN, CO; <strong>7–8 max:</strong> BTN, CO, HJ. All other seats keep starting cards secret.</p>
+                <p><strong>Positions &amp; Hand Exposure:</strong> Backward from Dealer (<strong>D / BTN</strong>): <strong>CO</strong> (2nd), <strong>HJ</strong> (3rd), <strong>LJ</strong> (4th), <strong>UTG</strong> (5th), <strong>-1 / -2 / -3</strong>. Exposing seats choose Card 1–{isT31 ? '3' : '2'} after their Junk action: {isT31 ? <><strong>2–4 max:</strong> BTN shows 2, CO shows 1; <strong>5–6 max:</strong> BTN shows 2, CO/HJ show 1; <strong>7–8 max:</strong> BTN/CO show 2, HJ/LJ show 1</> : <><strong>2–4 max:</strong> BTN shows 1; <strong>5–6 max:</strong> BTN/CO show 1; <strong>7–8 max:</strong> BTN/CO/HJ show 1</>}. All other seats keep starting cards secret.</p>
                 <p><strong>Junk Chain Inspection:</strong> <strong>2–4 max:</strong> BTN sees both Junk Cards (2), others see 1; <strong>5–6 max:</strong> BTN &amp; CO see 2, others see 1; <strong>7–8 max:</strong> BTN, CO &amp; HJ see 2, others see 1. 1-card seats first press <strong>[1]</strong>/<strong>[2]</strong> to inspect A/B, then swap (<strong>{isT31 ? '[1–6]' : '[1–4]'}</strong>), <strong>Switch Both [B]</strong>, or <strong>Pass [Space]</strong>. Touch-Move: touching an uninspected card swaps blindly.</p>
-                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), Split (<strong>P</strong>), Double Down (<strong>D</strong>{isT31 ? ', 0 or 1 hit' : ''}){isT31 ? ', Triple Down (T, 0 hits only)' : ''}. {isT31 ? 'On splits/Sextuple Splits, show the pair (Pair Split) or full hand (3-of-a-kind / Sextuple); 2nd and 3rd cards are face down and all hits are face up.' : 'On Split or Quad Split, show all your cards face up, deal the 2nd card face down, deal the 1st hit face down, and deal additional hits face up.'} Busting a split only reveals the split hand you busted on. Dealer has free play. {isT31 ? '2 three-of-a-kinds or 3 pairs triggers a mandatory 6-hand Sextuple Split' : '4 of a kind / 2 pairs triggers a mandatory 4-hand Quad Split'} vs Dealer. If the 4th card (6th in T31) busts a single hand but qualifies for Quad/Sextuple Split, <strong>Split Save</strong> triggers to cancel the bust penalty and split (hitting on an already-split hand cannot quad split). Cards are dealt in a horizontal line; evading a mandatory split incurs +1 bust, +2 penalty, and instant Junk-Blind.</p>
-                <p><strong>Scoring (Abs = then Rel +/-):</strong> Two+ Blackjacks <strong>=-4 (Breakthrough)</strong>, Triple Split Sweep <strong>=-4 (Breakthrough)</strong>, Split Sweep <strong>=-3</strong>, Sole BJ <strong>-3</strong>, BJ <strong>-2</strong>, Push +0, Win (<strong>-1 / {isT31 ? '2× -2, 3× -3' : '2× -2'} / Dealer No-BJ -2</strong>), Loss (below highest &amp; &le; every other participant&apos;s live hands; own split hands never shield each other) / Bust (<strong>+1 / Double Loss &amp; Bust shielded at +1 / Triple Loss &amp; Bust shielded at +2 / Lose No-BJ Dealer +2, even if Players busted</strong>).</p>
+                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), Split (<strong>P</strong>), Double Down (<strong>D</strong>, non-Dealer Players only{isT31 ? ', 0 or 1 hit' : ''}){isT31 ? ', Triple Down (T, 0 hits only)' : ''}. {isT31 ? 'On splits/Sextuple Splits, show the pair (Pair Split) or full hand (3-of-a-kind / Sextuple); 2nd and 3rd cards are face down and all hits are face up.' : 'On Split or Quad Split, show all your cards face up, deal the 2nd card face down, deal the 1st hit face down, and deal additional hits face up.'} Busting a split only reveals the split hand you busted on. Dealer has free play (Splits, Hit, Stand; Dealer cannot Double Down). {isT31 ? '2 three-of-a-kinds or 3 pairs triggers a mandatory 6-hand Sextuple Split' : '4 of a kind / 2 pairs triggers a mandatory 4-hand Quad Split'} vs Dealer. If the 4th card (6th in T31) busts a single hand but qualifies for Quad/Sextuple Split, <strong>Split Save</strong> triggers to cancel the bust penalty and split (hitting on an already-split hand cannot quad split). Cards are dealt in a horizontal line; evading a mandatory split incurs +1 bust, +2 penalty, and instant Junk-Blind.</p>
+                <p><strong>Scoring (Abs = then Rel +/-):</strong> Two+ Blackjacks <strong>=-4 (Breakthrough)</strong>, Triple Split Sweep <strong>=-4 (Breakthrough)</strong>, Split Sweep <strong>=-3</strong>, Sole BJ <strong>-3</strong>, BJ <strong>-2</strong>, Push +0, Win (<strong>-1 / {isT31 ? '2× -2, 3× -3' : '2× -2'} / Dealer No-BJ -2</strong>), Loss (below highest &amp; &le; every other participant&apos;s live hands; own split hands never shield each other) / Bust (<strong>+1 / Double Bust or Loss vs Dealer +2, Double Loss if Dealer busted/tied +1 / Triple Loss &amp; Bust shielded at +2 / Lose No-BJ Dealer +2, even if Players busted</strong>).</p>
                 <p><strong>Negative Floor Limit (-3) &amp; HFS:</strong> -3 limits how negative scores can go unless lowered by a Breakthrough. Reaching HFS immediately triggers the Highest Forfeit, adds its tier FP cumulatively, and resets your score to 0. Ranked by lowest <strong>FP</strong> first, then <strong>Score</strong>.</p>
               </div>
             ) : (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
                 <p><strong>Level 3 — Presses, Overbooking &amp; Table Curses:</strong> Retains all Level 2 rules (2-Card Junk Chain, Positional Exposure, {isT31 ? 'Sextuple' : 'Quad'} Splits, Split Sweep, Negative Floor -3, Breakthroughs, HFS) plus three new layers.</p>
                 <p><strong>The Table Curse:</strong> Flipped before dealing (shuffled back in). <strong>♠ Spades:</strong> Rank Penalty (+1 per matching rank held). <strong>♥ Hearts:</strong> Rank Bonus (-1 per matching rank held). <strong>♦ Diamonds:</strong> Suit Penalty (+1 per ♦ held). <strong>♣ Clubs:</strong> Pushing costs +1 instead of +0.</p>
-                <p><strong>The Press ([P]):</strong> Turn order goes seat-by-seat (<strong>Press &rarr; Junk Chain</strong>). On your turn, peek Card 1 and declare <strong>Press [P]</strong>, <strong>No Press [Space]</strong>, or <strong>Fold [F]</strong> (if eligible) before seeing the rest of your hand or entering Junk Chain (Dealer <strong>D</strong> acts last). Doubles all Relative (+/-) modifiers (blocked at any negative score &lt; 0; Absolute =, Overbook +1, and Curses are not doubled; Double Loss/Bust doubles from shielded +1 to +2; Triple Loss/Bust doubles from shielded +2 to +4).</p>
+                <p><strong>The Press ([P]):</strong> Turn order goes seat-by-seat (<strong>Press &rarr; Junk Chain</strong>). On your turn, peek Card 1 and declare <strong>Press [P]</strong>, <strong>No Press [Space]</strong>, or <strong>Fold [F]</strong> (if eligible) before seeing the rest of your hand or entering Junk Chain (Dealer <strong>D</strong> acts last). Doubles all Relative (+/-) modifiers (blocked at any negative score &lt; 0; Absolute =, Overbook +1, and Curses are not doubled; Double Bust / Loss vs Dealer doubles +2 &rarr; +4 and Double Loss if Dealer busted/tied doubles +1 &rarr; +2; Triple Loss/Bust doubles +2 &rarr; +4).</p>
                 <p><strong>Overbooking (Overbook [P]):</strong> Non-Dealer Players can split {isT31 ? 'starting hands without matching cards' : 'unequal-value cards'} via <strong>Overbook (P)</strong> for a <strong>+1</strong> penalty ({isT31 ? 'matching pairs or 3 equal-value cards' : 'equal-value cards'}, including different 10s, use free <strong>Split (P)</strong>). {isT31 ? 'Show your full hand face up; 2nd and 3rd cards in each hand are face down and all hits are face up.' : 'You must show all your cards face up; the 2nd card is face down, 1st hit is face down, and additional hits are face up.'} Cannot manually resplit; only a forced {isT31 ? 'Sextuple' : 'Quad'} Split triggers past {isT31 ? '3' : '2'} hands. Overbook hands cannot claim Two Blackjacks (=-4) or Split Sweep (=-3). Split Save applies if a 4th card (6th in T31) busts a single hand but qualifies for Quad/Sextuple Split.</p>
                 <div className="overflow-x-auto rounded-lg border border-slate-800">
                   <table className="w-full text-[11px] text-left">
@@ -2893,11 +3333,11 @@ export default function BotsMode() {
                     <tbody className="divide-y divide-slate-800/70">
                       <tr><td className="py-1 px-2">Fold</td><td className="py-1 px-2 font-semibold text-slate-200">0 (bypasses scoring)</td></tr>
                       <tr><td className="py-1 px-2">Absolute (=)</td><td className="py-1 px-2 font-semibold text-amber-300">{isT31 ? 'Sextuple Split (=L-W / -5 / -7 / -8 / Freefall), Two+ BJs / Triple Split Sweep (=-4 Breakthrough), Split Sweep (=-3, non-Overbook)' : 'Quad Split (=L-W / -5 / -7 / -8 / Freefall), Two BJs (=-4 Breakthrough), Split Sweep (=-3, non-Overbook)'}</td></tr>
-                      <tr><td className="py-1 px-2">Relative (+/-)</td><td className="py-1 px-2 font-semibold text-emerald-300">{isT31 ? 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2, 3× -3), Push +0, Loss/Bust +1 (2× Double shielded +1, 3× Triple shielded +2), vs No-BJ D +2' : 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2), Push +0, Loss/Bust +1 (2× Double shielded +1), vs No-BJ D +2'}</td></tr>
-                      <tr><td className="py-1 px-2">Press</td><td className="py-1 px-2 font-semibold text-fuchsia-300">2× Relative (+/-) only (blocked at &lt; 0; Double Loss/Bust &rarr; +2, Triple Loss/Bust &rarr; +4)</td></tr>
+                      <tr><td className="py-1 px-2">Relative (+/-)</td><td className="py-1 px-2 font-semibold text-emerald-300">{isT31 ? 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2, 3× -3), Push +0, Bust +1 (2× +2, 3× +2), Loss +1 (2× vs Dealer +2, 2× if Dealer busted/tied +1, 3× +2), vs No-BJ D +2 (2× Players only)' : 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2), Push +0, Bust +1 (2× +2), Loss +1 (2× vs Dealer +2, 2× if Dealer busted/tied +1), vs No-BJ D +2 (2× Players only)'}</td></tr>
+                      <tr><td className="py-1 px-2">Press</td><td className="py-1 px-2 font-semibold text-fuchsia-300">2× Relative (+/-) only (blocked at &lt; 0; Double Bust / Loss vs Dealer &rarr; +4, Double Loss if Dealer busted/tied &rarr; +2)</td></tr>
                       <tr><td className="py-1 px-2">Overbook</td><td className="py-1 px-2 font-semibold text-amber-300">+1 penalty (non-Dealer; ineligible for =-4 or =-3 sweeps)</td></tr>
                       <tr><td className="py-1 px-2">Table Curse</td><td className="py-1 px-2 font-semibold text-purple-300">♠ +1/rank, ♥ -1/rank, ♦ +1/♦, ♣ Push +1</td></tr>
-                      <tr><td className="py-1 px-2">Floor &amp; FP</td><td className="py-1 px-2 font-semibold text-cyan-300">Clamp -3 / Temp Floor; HFS resets score to 0 &amp; cumulative FP</td></tr>
+                      <tr><td className="py-1 px-2">Floor &amp; FP</td><td className="py-1 px-2 font-semibold text-cyan-300">Clamp -3 / Temp Floor; HFS resets score to 0 &amp; awards Linear or Threshold-Equal FP</td></tr>
                     </tbody>
                   </table>
                 </div>

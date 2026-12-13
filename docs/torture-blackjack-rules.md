@@ -7,7 +7,7 @@ description: "Live-game master rulebook covering Levels 0–3, accurate tier-bas
 
 Welcome to **Torture Blackjack**, a competitive live table twist on Blackjack where **lower scores are better**. Instead of betting chips against the house, everyone at the table competes across multiple rounds with a standard physical deck to keep their cumulative score as low as possible—or drive it negative—while avoiding punishment thresholds called **Forfeits**.
 
-*Prerequisite: Standard Blackjack card values (`Ace = 1 or 11`, `10/J/Q/K = 10`), hitting, standing, busting (`> 21`), and `21`. For terminology (`=`, `+/-`, Blackjack, Upcard, etc.) and backward table positions (`-3` through `BTN` / `D`), see [Definitions & Positions](/docs/definitions). For mathematical EV analysis and play charts per level, see the [Strategy Guide](/docs/strategy). For standalone variants (**Torture 31** and **Torture Freebet**), see [Game Variants](/docs/variants).*
+*Prerequisite: Standard Blackjack card values (`Ace = 1 or 11`, `10/J/Q/K = 10`), hitting, standing, busting (`> 21`), and `21`. For terminology (`=`, `+/-`, Blackjack, Upcard, etc.) and backward table positions (`-3` through `BTN` / `D`), see [Definitions & Positions](/docs/definitions). For mathematical EV analysis and play charts per level, see the [Strategy Guide](/docs/strategy). For standalone variants (**Torture 31**, **Torture Freebet**, and **Torture Duel**), see [Game Variants](/docs/variants).*
 
 *Want to read just one level? Open a standalone guide: [Level 0](/docs/level-0) · [Level 1](/docs/level-1) · [Level 2](/docs/level-2) · [Level 3](/docs/level-3).*
 
@@ -205,7 +205,11 @@ Level 3 retains **all Level 2 rules** (Splits, Split Sweep, Quad Splits, Forfeit
 - **Application & Floor Protection:** Curses apply to the final cards in a Participant's hand(s) at the end of the round after standard scoring, Press, and Overbooking. Curse bonuses cannot push a score below your active Floor (`-3` or Temporary Floor).
 - **Card Values Unchanged:** Curses never change card values for hitting, standing, busting, or Blackjacks (an Ace Curse still counts as `11`/`1`; it only adjusts end-of-round score).
 
-### 4.5 Level 3 Resolution Order & Additions
+### 4.6 Threshold-Equal FP System Variant (`FP = Threshold`)
+- **Rule & Mechanism:** Instead of the standard linear incremental FP progression (`1, 2, 3, 4 FP`), tables may elect the **Threshold-Equal FP System** where each forfeit tier awards `FP` **equal to its score threshold** (e.g., with forfeit thresholds set at `3, 6, 10, 14`, performing Forfeit 1 awards `3 FP`, Forfeit 2 awards `6 FP`, Forfeit 3 awards `10 FP`, and Forfeit 4 (HFS) awards `14 FP`).
+- **Strategic Impact:** This creates steep penalty cliffs that eliminate HFS suicide resets, enforce strict Fold (`0`) discipline near threshold gates, and require scaled end conditions (`FP-out = 20–30 FP`).
+
+### 4.7 Level 3 Resolution Order & Additions
 *Level 3 uses the exact Level 2 scoring values in **3.5**—except Overbook `2× BJ` uses standard Blackjack (`-2` per BJ) instead of `Two Blackjacks (=-4)`—resolved top-to-bottom in the order listed below:*
 
 | Category | Modifier / Check | Effect |

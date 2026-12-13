@@ -101,7 +101,6 @@ Splitting divides one `=0` / `+1` hand into **two independent outcomes**—creat
 - **At `S <= −2`:** Never split any pair (any single `Push =0` or split `−1 + 1 = 0` destroys your `−2` lead).
 - **At `S = 0` to `+2`:** Split `A-A` only (`=-2` BJ equity).
 - **At `S >= +3`:** Split every pair except `10-10` (`2-2..9-9` and `A-A`).
-- **Split Visibility & Anti-Cheating Protocol:** Whenever you **Split** (or Quad Split / Overbook), you must **show all initial cards face up** so the table verifies the valid pair or paid penalty. The **2nd card** completing each split hand is dealt **face down**; the **1st hit** on each split hand is dealt **face down**; and **each additional hit** (2nd hit+) is dealt **face up**. Busting reveals **only that specific split hand**, keeping your other hand(s) concealed.
 - **Split Loss Rule (No Self-Shielding):** A hand only takes `Loss (+1)` if it is strictly below the table high and **`<= every other participant's non-busted hands`**. When splitting, **your own weaker split hand never shields your other split hand**—if your better split hand is worse than or equal to all opponents' hands, it takes `Loss (+1)` regardless of your lower hand.
 
 ### 2.4 Fold (`0`), `Junk-Blind` Cost, and Junk Chain Play
@@ -174,13 +173,6 @@ Level 2 & 3 feature an **Asymmetric Loss Shield**: winning a double scores **`-2
   2. When all Player totals are visible at the Dealer's turn (`highestExact`), **Stand immediately whenever `total >= highestExact`**—even below `17`—to guarantee `−2` (`Dealer No-BJ Win`) or `−1` (`Win`) with `0%` bust risk. (This applies even if one or more standard players busted!).
   3. If trailing `highestExact` at a negative score with a strictly lower non-busted hand (`saferBottom`) and `>= 45%` bust risk, Standing preserves a `+0` Push over a `+1` bust.
 
-### 3.6 Mandatory Quad Splits & Split Save Mechanics
-
-- **Mandatory Quad Splits:** Holding 4 cards of the same rank or 2 pairs forces a Quad Split into 4 separate hands competing strictly against the Dealer (`True Sweep =-5`, `Apex =-7`, `God =-8`, `Freefall =max(LFS, prev + 3)`, or `=(L - W)`).
-- **Split Save:** If a Player hits and draws a 4th card (6th in Torture 31) that would bust their single hand but completes 4 of a kind or 2 pairs (e.g., drawing a 4th `7` for `28`, or hitting a pair of `6`s on `10-10` for `32`), the mandatory Quad Split acts as a **Split Save**, canceling the bust penalty and dividing the cards into 4 fresh hands.
-- **Hit Split Hand Restriction:** A Player who previously split and hits on one of their split hands twice **cannot** quad split that individual hand.
-- **Anti-Cheating & Dealing Layout:** Dealing cards in a strict horizontal line (with Double Down cards placed sideways, and Torture 31 Triple Down cards placed sideways vertically next to each other) enables all players to catch anyone evading a Quad Split by altering draw order. Quad Split Evasion incurs `+1 Bust` and `+2 Penalty` (`+3` total) plus instant `Junk-Blind`.
-
 ---
 
 ## 4. Level 3 — Press (`Card 1`), Overbooking (`+1`), and Table Curses
@@ -228,8 +220,49 @@ Overbooking forces a non-Dealer Player to pay an immediate `+1` surcharge to tur
 - **`♦` Diamonds (`+1` per `♦` Card):** Every hit card adds `+0.25` expected score in Diamond tax (`~25%` of remaining deck is `♦`). Stand tighter on `15–17` when a `saferBottom` sits below you, keep initial Diamond-free hands together, and never Press an `A♦`.
 - **`♣` Clubs (`+1` on Push):** Any middle finish (`Push`) becomes `+1`. Fold marginal `12–17` hands at `S >= 1–2`, and hit `Soft 18` more aggressively when tied with the known table high (`highestKnown === 18`).
 
+### 4.4 Threshold-Equal FP System Strategy (`FP = Threshold`)
+
+When playing under the **Threshold-Equal FP Variant** (`FP = threshold`):
+- **Lowering the `Card 1 = Ace` Press Ceiling:** Never Press at `Score >= 2` because unpressed losses cross `LFS` (`3 FP`), and pressed losses/Dealer No-BJ wins can catapult you instantly into Forfeit 2 (`6 FP`) or higher. Only Press at `Score = 0` or `1`.
+- **Tighter `Fold (0)` at Threshold Gates (`t_k - 1`):** With `LFS = 3` costing `3 FP` instead of `1 FP`, holding unrescuable stiffs (`13–16`) at `Score = +2` (`LFS - 1`) requires an automatic Fold (`0`). Risking `3 FP` to save 1 point of score is mathematically disadvantageous.
+- **Extinction of HFS Suicide Resets:** Hitting `HFS` awards `14 FP` (or top threshold FP), making high-score debt wipeouts catastrophic. Players must play defensively near the top threshold (standing on stiffs, avoiding doubles).
+- **Scaled Match Formats:** End conditions (`FP-out`) must scale to `20–30 FP` to prevent premature elimination.
+
+### 4.5 Level 3 Curse Exposure Strategy (*Excluding All-Cards-Cursed Hands*)
+
+When holding a mixed starting hand (at least one cursed/bonus card and at least one clean card), choosing which card to expose dictates your opponents' perception of your risk profile:
+
+#### Bonus Rank (`♥` Hearts Bonus: `−1` per Bonus Rank)
+
+- **When to Expose the Bonus Card:**
+  - **High/Mid Bonus Ranks (`♥10`, `♥K`, `♥A`, `♥8–9`):** **Always expose the bonus rank.** Exposing `♥10` or `♥A` projects an impenetrable made total plus an automatic `−1` point deduction cushion. Opponents realize that beating your total requires extreme risk, prompting defensive stands on stiffs and giving you the win.
+- **When NOT to Expose the Bonus Card:**
+  - **Low Bonus Ranks (`♥2–5`):** **Do NOT expose a low Hearts card** if your clean card is a `10` or `Ace`. Exposing `♥3` signals a weak starting total, giving the Dealer or opponents the green light to hit freely. Concealing the low Hearts card keeps your real total obscure and deploys the `−1` bonus as a surprise showdown weapon.
+
+#### Cursed Rank (`♠` Spades Penalty: `+1` per Cursed Rank / `♦` Diamonds Penalty: `+1` per Card)
+
+- **When to Expose the Cursed Card:**
+  - **Planned Junk Swap:** If your intention during the Junk Chain is to swap away the cursed card, exposing it is costless—it will be discarded before showdown, leaving opponents reacting to ghost information.
+  - **Baiting with Hidden Strength:** If your clean card is an `Ace` or strong `10`, exposing a low cursed card (`♠4` or `♦5`) tricks opponents into thinking you are crippled by penalty points, baiting them into standing prematurely on inferior totals.
+- **When NOT to Expose the Cursed Card:**
+  - **Holding a Monster Uncursed Card:** If you hold `♠K` + `A♣`, exposing the `A♣` projects immediate natural 21 authority, whereas exposing `♠K` broadcasts an active `+1` penalty and reveals your vulnerability.
+  - **Under `♦` Diamonds Suit Penalty:** Never expose a Diamond if you hold a clean alternative; keeping Diamonds hidden forces opponents to play blind against your actual penalty risk.
+
 ---
 
-## 5. Game Variants Strategy
+## 5. Card Exposure Strategy Across Variants
 
-Solved EV tables and level strategies for **Torture 31** and **Torture Freebet** are covered in [Game Variants](/docs/variants).
+Upcard exposure rules create distinct strategic incentives across game variants:
+
+| Variant | Positions Exposing Cards | Strategic Principles for Selecting Upcards |
+| :--- | :--- | :--- |
+| **Torture Blackjack** | `BTN` (2–8p: 1 card)<br/>`CO` (5–8p: 1 card)<br/>`HJ` (7–8p: 1 card) | **Expose Ace or 10-Value:** Forces table into defensive mode.<br/>**Expose 7–9:** Signals made hand without revealing exact strength.<br/>**Conceal Stiffs (2–6):** Revealing a stiff invites aggressive hitting from subsequent players. |
+| **Torture 31** | `BTN` (2–8p: 2 cards)<br/>`CO` (2–6p: 1 card, 7–8p: 2 cards)<br/>`HJ` (5–8p: 1 card)<br/>`LJ` (7–8p: 1 card) | **Exposing 2 Cards:** Expose `20+` base (`10-10`, `A-10`, `9-10`) to force opponents to chase `28–31`. When holding made `30/31`, expose `A + 10` to threaten Blackjack while keeping the kicker hidden. On pairs (`8-8-X`), expose the pair.<br/>**Exposing 1 Card:** Always expose `10` or `A` if held; avoid exposing low cards (`2–5`). |
+| **Torture Freebet** | Same positions as Torture Blackjack | **Expose Ace or Free Split Pairs:** Signals Free Split or Free Double danger, forcing conservative play from the table. |
+| **Torture Duel** | `BTN` exposes 1 card;<br/>`CO` is completely hidden | **As Dealer (`BTN`):** Expose an Ace or 10 to freeze `CO` into standing on marginal totals (12–16).<br/>**As Player (`CO`):** Exploit complete opacity—the Dealer cannot read your total and must play strictly by mathematical odds. |
+
+---
+
+## 6. Game Variants Strategy
+
+Solved EV tables, rules, and level strategies for **Torture 31**, **Torture Freebet**, and **Torture Duel** are covered in detail in [Game Variants](/docs/variants).

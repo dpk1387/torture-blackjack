@@ -13,7 +13,7 @@ The Torture Blackjack web application gives you three active ways to play and tr
 
 From the Home screen you can launch any variant, download spreadsheets, or manage saved AI sessions stored locally in your browser:
 
-- **Start Game:** Opens the **Choose Game Variant** menu so you can pick **Torture Blackjack** *(Levels 0–3)*, **Torture 31** *(Levels 0–3)*, or **Torture Freebet** *(Levels 2–3 only)* before entering Play Bots configuration (`/bots?variant=<mode>`).
+- **Start Game:** Opens the **Choose Game Variant** menu so you can pick **Torture Blackjack** *(Levels 0–3)*, **Torture 31** *(Levels 0–3)*, **Torture Freebet** *(Levels 2–3 only)*, or **Torture Duel** *(Levels 2–3 only, strictly 2 players)* before entering Play Bots configuration (`/bots?variant=<mode>`).
 - **Go Mode *(Disabled)*:** Shown on the main menu for upcoming features; currently disabled and cannot be launched.
 - **Live Scorekeeper (`/scorekeeper`):** Opens the real-time card-table scorekeeper.
 - **Score Sheets:** Opens the downloadable `.xlsx` modal for Levels `0`, `1`, `2`, and `3`.
@@ -26,7 +26,7 @@ From the Home screen you can launch any variant, download spreadsheets, or manag
 
 ## 2. Play Bots Mode (`/bots`)
 
-Practice or test strategies against AI opponents across **Torture Blackjack**, **Torture 31**, and **Torture Freebet**. See the dedicated [Bots Mode Guide](/docs/bots-mode) for full turn-by-turn actions and keyboard shortcuts, and [Game Variants](/docs/variants) for Torture 31 and Torture Freebet rules.
+Practice or test strategies against AI opponents across **Torture Blackjack**, **Torture 31**, **Torture Freebet**, and **Torture Duel**. See the dedicated [Bots Mode Guide](/docs/bots-mode) for full turn-by-turn actions and keyboard shortcuts, and [Game Variants](/docs/variants) for variant rules.
 
 ### Setup Options
 - **Session Name *(optional)*:** Custom label for Saved Sessions (defaults to `<Variant> · Level X`). Click **Change Variant** in the header to pick a different variant from Home.

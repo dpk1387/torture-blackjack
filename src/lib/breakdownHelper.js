@@ -139,8 +139,8 @@ export function parseParticipantBreakdown(participant, roundContext = {}) {
     const tripleSweepMatch = deltaText.match(/Triple Split Sweep\s*\(=(-?\d+)\)/i);
     const splitSweepMatch = deltaText.match(/Split Sweep\s*\(=(-?\d+)\)/i);
     const twoBjMatch = deltaText.match(/(?:Two Blackjacks|\d+×\s*BJ)\s*\(=(-?\d+)\)/i);
-    const godMatch = deltaText.match(/God(?:\s+Hand)?\s*\(=(-?\d+)\)/i);
-    const apexMatch = deltaText.match(/Apex(?:\s+Hand)?\s*\(=(-?\d+)\)/i);
+    const godMatch = deltaText.match(/God(?:\s+Hand)?(?:\s+(\d+-\d+-\d+))?\s*\(=(-?\d+)\)/i);
+    const apexMatch = deltaText.match(/Apex(?:\s+Hand)?(?:\s+(\d+-\d+-\d+))?\s*\(=(-?\d+)\)/i);
     const trueSweepMatch = deltaText.match(/True Sweep(?:\s+(\d+-\d+-\d+))?\s*\(=(-?\d+)\)/i);
     const freefallMatch = deltaText.match(/Freefall(?:\s+(\d+-\d+-\d+))?\s*\(=(-?\d+)\)/i);
     const quadMatch = deltaText.match(/(Quad|Sextuple)\s+(\d+-\d+-\d+)\s*\(=(-?\d+)\)/i);
@@ -168,18 +168,18 @@ export function parseParticipantBreakdown(participant, roundContext = {}) {
       absValueText = `=${absBase}`;
     } else if (godMatch) {
       absApplied = true;
-      absBase = Number(godMatch[1]);
+      absBase = Number(godMatch[2]);
       isQuadSplit = true;
       isAbsoluteOverride = true;
-      absLabel = `God Hand (=${absBase})`;
+      absLabel = godMatch[1] ? `God Hand ${godMatch[1]} (=${absBase})` : `God Hand (=${absBase})`;
       absExplanation = 'Breakthrough: All split hands hit Blackjack; ignores prior score';
       absValueText = `=${absBase}`;
     } else if (apexMatch) {
       absApplied = true;
-      absBase = Number(apexMatch[1]);
+      absBase = Number(apexMatch[2]);
       isQuadSplit = true;
       isAbsoluteOverride = true;
-      absLabel = `Apex Hand (=${absBase})`;
+      absLabel = apexMatch[1] ? `Apex Hand ${apexMatch[1]} (=${absBase})` : `Apex Hand (=${absBase})`;
       absExplanation = 'Breakthrough: All split hands hit 21/31; ignores prior score';
       absValueText = `=${absBase}`;
     } else if (trueSweepMatch) {
@@ -312,7 +312,7 @@ export function parseParticipantBreakdown(participant, roundContext = {}) {
   let lossAndBustItems = [];
   let lossesRel = 0;
   if (!folded && !isQuadSplit) {
-    const lossMatches = deltaText.match(/Free Double Loss \(\+1\)|Free Double Bust \(\+1\)|Free Split Loss \(\+0\)|Free Split Bust \(\+0\)|Lose No-BJ Dealer \(\+2\)|3× Loss \(\+2\)|3× Bust \(\+2\)|2× Loss \(\+1\)|2× Bust \(\+1\)|Loss \(\+1\)|\d+ Losses \(\+\d+\)|Bust \(\+1\)|\d+ Busts \(\+\d+\)/gi);
+    const lossMatches = deltaText.match(/Shield \(\+0 vs (?:Loss|Bust)\)|Free Double Loss \(\+1\)|Free Double Bust \(\+1\)|Free Split Loss \(\+0\)|Free Split Bust \(\+0\)|Lose No-BJ Dealer \(\+2\)|3× Loss \(\+2\)|3× Bust \(\+2\)|2× Loss \(\+[12]\)|2× Bust \(\+[12]\)|Loss \(\+1\)|\d+ Losses \(\+\d+\)|Bust \(\+1\)|\d+ Busts \(\+\d+\)/gi);
     if (lossMatches) {
       lossAndBustItems = lossMatches;
       for (const item of lossMatches) {

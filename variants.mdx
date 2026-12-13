@@ -1,11 +1,11 @@
 ---
 title: "Variants"
-description: "Complete rules and solved mathematical strategy for standalone Torture Blackjack variants: Torture 31 and Torture Freebet."
+description: "Complete rules and solved mathematical strategy for standalone Torture Blackjack variants: Torture 31, Torture Freebet, and Torture Duel."
 ---
 
 # Game Variants
 
-Alongside standard **Torture Blackjack**, Play Bots features two standalone variants selectable from the **Start Game** menu on the Home screen: **Torture 31** and **Torture Freebet**.
+Alongside standard **Torture Blackjack**, Play Bots features three standalone variants selectable from the **Start Game** menu on the Home screen: **Torture 31**, **Torture Freebet**, and **Torture Duel**.
 
 ## Variant Definitions & Terminology
 
@@ -25,6 +25,11 @@ Alongside standard **Torture Blackjack**, Play Bots features two standalone vari
 
 - **Target Total & Bust:** Target is **31**. Any hand exceeding `31` busts immediately.
 - **The Deal:** Every Participant starts with **3 cards** (`2 up + 1 down` for the Dealer in Level 0; all `3` cards face down in Levels 1–3).
+- **Card Exposure Rules (Levels 1–3):**
+  - **2–4 Players:** `BTN` exposes **2 cards**; `CO` exposes **1 card**.
+  - **5–6 Players:** `BTN` exposes **2 cards**; `CO` and `HJ` expose **1 card** each.
+  - **7–8 Players:** `BTN` and `CO` expose **2 cards** each; `HJ` and `LJ` expose **1 card** each.
+  *(All earlier seats stay completely hidden. Independent Junk Card vision: `BTN` in 2–8p, `CO` in 5–8p, and `HJ` in 7–8p inspect both Junk Cards; all other seats inspect 1 Junk Card).*
 - **Blackjack (`A-10-10`):** Only an **Ace + any two 10-value cards** (`10`, `J`, `Q`, or `K`—such as `A♠-K♥-10♣` or `A♦-Q♦-J♠`) counts as a **Blackjack**. In Levels 1–3, an immediate `A-10-10` formed after a Split or Overbook also counts as a Blackjack for scoring.
 - **Non-Blackjack 31s (`A-A-9` & `4+`-Card `31`):** Any `31` other than `A-10-10`—including `A-A-9` and any `4+`-card `31`—is a regular **31**, ties other non-Blackjack `31`s, and **loses to Blackjack (`A-10-10`)**.
 - **Dealer Rule (`S27`):** In Levels 0–1, the Dealer must **Stand on Soft 27 or higher (`S27`)** and **Hit on 26 or lower**. In Levels 2–3, the Dealer has Free Play (with bot logic anchored to the `S27` baseline plus table reads).
@@ -42,7 +47,7 @@ Alongside standard **Torture Blackjack**, Play Bots features two standalone vari
 - **Double Down (`D`) *(Levels 2–3)*:** Available on an initial 3-card hand, after a standard Split, or **after exactly 1 hit** (unavailable on Sextuple Splits). Deals **1 face-up card placed sideways** with an **Asymmetric Loss Shield**: winning scores **`-2`** (`2×`), a doubled Push stays **`+0`**, and **Loss or Bust is shielded at `+1`** (only `1×`). Stacks with **Press** in Level 3 to `-4` Win / `+2` Loss.
 - **Triple Down (`T`) *(Levels 2–3)*:** Available on an initial 3-card hand or immediately after a standard Split with **0 hits only** (unavailable after hitting or on Sextuple Splits). Deals **2 face-up cards placed sideways, vertically next to each other** (stacked vertically, both rotated sideways) with an **Asymmetric Loss Shield**: winning scores **`-3`** (`3×`), a tripled Push stays **`+0`**, and **Loss or Bust is shielded at `+2`** (only `2×`). Stacks with **Press** in Level 3 to `-6` Win / `+4` Loss.
 - **Level 3 Overbooking (`+1`):** A non-Dealer Player whose 3 starting cards have all distinct point values may **Overbook (`P`)** for a `+1` penalty—showing their **full 3-card hand face up** and splitting into **3 separate 3-card hands** whose **2nd and 3rd cards are dealt face down** (all hits dealt **face up**). No manual resplits; ineligible for `Two Blackjacks (=-4)`, `Triple Split Sweep (=-4)`, or `Split Sweep (=-3)`.
-- **Junk Chain:** Players swap with any of their **3 starting cards** (`1` card swap in Level 1; in Levels 2–3, swap `1` hole card with either face-down Junk Card or **Switch Both** by exchanging any `2` hole cards for both Junk Cards). Exposing seats flip `1` of their `3` initial cards face up as their Upcard. *(In Play Bots, 1-card readers press `1`/`2` to inspect Junk `A`/`B`, then `1–3` swaps `A` and `4–6` swaps `B`; Switch Both (`B`) opens the pair picker `1–3`.)*
+- **Junk Chain:** Players swap with any of their **3 starting cards** (`1` card swap in Level 1; in Levels 2–3, swap `1` hole card with either face-down Junk Card or **Switch Both** by exchanging any `2` hole cards for both Junk Cards). Exposing seats flip their designated Upcard(s) face up. *(In Play Bots, 1-card readers press `1`/`2` to inspect Junk `A`/`B`, then `1–3` swaps `A` and `4–6` swaps `B`; Switch Both (`B`) opens the pair picker `1–3`.)*
 
 ### 1.3 Torture 31 Solved Strategy (Levels 0–3)
 
@@ -140,3 +145,98 @@ In **Heads-Up (`2-max`)**, the exact same clean rule holds with even larger spli
 - **No Multi-Player Shielding (`Hand 2` Never Shields `Hand 1`):** Because a Loss requires losing to or tying every **other** participant's non-busted hands, leaving `Hand 2` weak (`12–17` below `Hand 1`) does **not** shield `Hand 1` from taking `Loss (+1)`.
 - **Aggressive Free-Hand Hitting:** Because `Hand 2` busts/loses for **`+0`**, avoids Dealer `22` (`+1`) when busted, and scores **`-1`** on Wins (`=-3` Split Sweep if `Hand 1` also wins), **Hit `Hand 2` aggressively through `18`** (and hit **`19`** in `2-max` or when an active opponent shows `20+`; hit Soft hands through `19`). Note that `Hand 2` busting no longer cancels `Lose to No-BJ Dealer (+2)` on `Hand 1`.
 - **Level 3 `Card 1` Press (`6-max`):** Press strictly on uncursed **`Card 1 = Ace`** (`-1.343` vs `-1.210`); decline `10/J/Q/K` (`+0.132` vs `-0.043`) and `2–9` (`+0.83..+0.88` vs `+0.45..+0.52`).
+
+---
+
+## 3. Torture Duel (`Levels 2–3 Only`)
+
+### 3.1 Overview & Position Setup
+
+**Torture Duel** is a strictly 2-player variant (**1 Player vs. 1 Dealer**: `CO` vs. `BTN`). It uses standard card values and Level 2/3 mechanics, but replaces table-wide relative ranking with a direct, zero-sum heads-up duel. *(This variant is unavailable in Levels 0 and 1).*
+
+- **Seats:** There are only two seats: **`BTN`** (the Dealer) and **`CO`** (the Player).
+- **The Button:** Rotates clockwise after every round, alternating Dealer responsibilities.
+- **Exposure Rules:** The `BTN` (Dealer) exposes **1 Upcard** face up and inspects **2 Junk Cards**. The `CO` (Player) stays **completely hidden** and inspects **1 Junk Card**.
+- **Junk Chain:** `CO` inspects the Junk Card(s), swaps or passes. `BTN` acts last.
+
+### 3.2 Scoring (The Duel)
+
+In standard Torture Blackjack, winning the table requires outperforming all players. In a Duel, you only have to beat the Dealer heads-up:
+
+- **Win:** `CO` beats the Dealer's hand (**Score `−1`**, or doubled to **`−2`** if Pressed).
+- **Loss:** `CO` loses to the Dealer (**Score `+1`**, or doubled to **`+2`** if Pressed).
+- **Push:** `CO` ties the Dealer (**Score `+0`**).
+- **Bust:** Standard **`+1`** penalty (or doubled to **`+2`** if Pressed).
+- **No Dealer No-BJ Win:** There is no `+2 / −2` Dealer No-BJ Win modifier.
+- **Blackjacks & Sweeps:**
+  - **Sole Blackjack:** Scores **`−3`**.
+  - **Natural Blackjack:** Scores **`−2`** (or push `+0` if both hold Blackjack).
+  - **Two Blackjacks:** Resets score to **`=−4`**.
+  - **Split Sweep:** Winning both split hands awards **`=−3`**.
+- **Double Down:** Winning scores **`−2`** (multiplied to `−4` if Pressed). Losing to the Dealer or busting scores **`+2`** (shielded to **`+1`** if the Dealer also busts).
+
+### 3.3 The Momentum Mechanic: Bounty Tokens
+
+Because two-player Blackjack can experience severe variance swings, Torture Duel features a dynamic catch-up and momentum system:
+
+- **Center Bounty Pot:** At the start of the match, **5 Bounty Tokens (Gold Coins)** are placed in the center of the table.
+- **Winning a Bounty:** The winner of each round claims **1 Bounty Token** from the center pot.
+- **Streak Bonus:** If a player wins **3 rounds in a row**, they immediately receive **1 free Bounty Token**, accelerating their cash-in capability.
+- **The Cash-In (Costs 3 Bounty Tokens, returned to center pot capped at 5):**
+  - **Pre-Bounty Window (Start of round, after deal, before Junk Chain):**
+    - **Erase the Past:** Deducts **`3 Forfeit Points (FP)`** from your own score immediately.
+    - **The Shield:** Negates the next Bust or Loss penalty you take this round (scores **`+0`** instead of `+1` or `+2`).
+  - **Post-Junk Override Window (After Junk Chain, once per round):**
+    - **The Override:** Force your opponent to discard their entire hand and re-draw a fresh 2-card starting hand from the deck.
+    - *Usage Restriction:* The Override can only be used before the opponent has taken **2 aggressive actions** (any action other than Stand—such as Hit, Split, Double, or Overbook). Once the opponent takes 2 aggressive actions, Override is locked.
+
+### 3.4 Level 3 Specifics
+
+- **Table Curses:** Table Curses apply equally to both the `CO` and the `BTN`.
+- **Overbooking (`+1`):** Both `CO` and `BTN` (Dealer) may Overbook for a `+1` fee to split unequal cards into 2 hands.
+- **Press:** Both `CO` and `BTN` may Press on Card 1.
+- **Quad Splits:** Both `CO` and `BTN` may trigger Quad Splits when holding four cards of matching value.
+
+### 3.5 Sudden Death Endgame
+
+To prevent stalling where both players park at `+3` to avoid forfeit triggers:
+
+- **Armed Round Hard Cap:** If a player remains **armed for 4 rounds in a row** (evaluated at the end of the round), they automatically collect the FP for the highest forfeit tier they reached, and their armed status clears.
+- **10 FP Elimination Cap:** If either player reaches **10 Total Forfeit Points**, the match ends immediately.
+- **Endgame Victor:** The player with the **lower FP** wins the Duel. If FP is tied, the player with the **lower Current Score** wins.
+
+---
+
+## 4. Card Exposure & Table Curse Strategy Across Variants
+
+### 4.1 Card Exposure Strategy Across Variants
+
+Choosing which card to expose dictates table information asymmetry, opponent aggression, and stand thresholds:
+
+| Variant | Positions Exposing Cards | Strategic Principles for Selecting Upcards |
+| :--- | :--- | :--- |
+| **Torture Blackjack** | `BTN` (2–8p: 1 card)<br/>`CO` (5–8p: 1 card)<br/>`HJ` (7–8p: 1 card) | **Expose Ace or 10-Value:** Projects maximum strength, terrifying earlier acting players into defensive stands on stiffs (`12–16`).<br/>**Expose Mid-Card (7–9):** Signals a made hand that avoids the bottom, giving opponents no clear target.<br/>**Conceal Stiffs (2–6):** Revealing a stiff broadcasts vulnerability and invites trailing players to hit aggressively. Keep stiffs hidden when holding a made total. |
+| **Torture 31** | `BTN` (2–8p: 2 cards)<br/>`CO` (2–6p: 1 card, 7–8p: 2 cards)<br/>`HJ` (5–8p: 1 card)<br/>`LJ` (7–8p: 1 card) | **When Exposing 2 Cards:** Exposing a `20+` base (e.g., `10-10`, `A-10`, or `9-10`) places extreme pressure on opponents to chase `28–31`. When holding a made `30/31` with an Ace, exposing `A + 10` signals an imminent Blackjack while keeping the third card secret. If holding a pair (e.g. `8-8-4`), exposing the pair signals split flexibility while hiding the kicker.<br/>**When Exposing 1 Card:** Always expose a `10` or `A` if held. Never expose a low card (`2–5`) unless forced by duplicate cards. |
+| **Torture Freebet** | Same positions as Torture Blackjack | **Expose Ace or Free Split Pairs:** Exposing an Ace or pair (`2-2..9-9`) signals that you possess a Free Split or Free Double threat, forcing conservative play from the table. Conceal `10-10` to avoid advertising a paid split. |
+| **Torture Duel** | `BTN` exposes 1 card;<br/>`CO` is completely hidden | **As Dealer (`BTN`):** Expose an Ace or 10 whenever possible to force `CO` into uncomfortable hits or premature stands. Exposing a stiff (`2–6`) concedes the information edge.<br/>**As Player (`CO`):** Exploit complete opacity. With both cards hidden, `CO` can represent any total, making the Dealer's Free-Play decisions guessing games. |
+
+### 4.2 Level 3 Curse Exposure Strategy (*Excluding All-Cards-Cursed Hands*)
+
+When playing Level 3 with active Table Curses and holding a mixed hand (at least one cursed card and at least one uncursed card), deciding whether to expose a cursed card or a bonus card requires precise EV trade-offs:
+
+#### Bonus Rank (`♥` Hearts Bonus: `−1` per Bonus Rank)
+
+- **When to Expose the Bonus Card:**
+  - **High/Mid Bonus Ranks (`♥10`, `♥K`, `♥A`, `♥8–9`):** **Always expose the bonus rank.** Exposing a high Hearts card broadcasts a dominating total (e.g., `19–21`) combined with a guaranteed `−1` deduction. This double threat forces opponents to hit into bust territory or stand on hopeless stiffs.
+- **When NOT to Expose the Bonus Card:**
+  - **Low Bonus Ranks (`♥2–5`):** **Do NOT expose a low Hearts card** if your uncursed card is a `10` or `Ace`. Exposing a `♥3` signals a weak starting total, encouraging the Dealer or opponent to stand comfortably on mediocre hands. Keeping the low Hearts card hidden conceals your real total and preserves the `−1` bonus as a surprise deduction that steals ties and pushes at showdown.
+
+#### Cursed Rank (`♠` Spades Penalty: `+1` per Cursed Rank / `♦` Diamonds Penalty: `+1` per Card)
+
+- **When to Expose the Cursed Card:**
+  - **Planned Junk Swap:** If you plan to ditch the cursed card in the Junk Chain, exposing it is free—it will be discarded before showdown, leaving opponents with outdated information.
+  - **Concealing a Monster Ace/Ten:** If your uncursed card is an `Ace` or strong `10`, exposing the cursed low card (`♠4` or `♦5`) can induce opponents to stand prematurely on weak hands, believing you are trapped with penalty points.
+- **When NOT to Expose the Cursed Card:**
+  - **Holding a Strong Uncursed Alternative:** If you hold `♠K` + `A♣`, exposing the `A♣` projects a potential natural 21 and commands immediate board respect, whereas exposing `♠K` reveals that you are saddled with an unavoidable `+1` penalty.
+  - **Under `♦` Diamonds Suit Penalty:** Never expose a Diamond if you hold a clean non-Diamond alternative. Exposing a Diamond confirms you are paying suit tax; keeping it hidden forces opponents to play blind against your actual point total.
+

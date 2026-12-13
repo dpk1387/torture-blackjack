@@ -24,6 +24,12 @@ export default function RoundBreakdownTable({ round, className = '' }) {
 
   return (
     <div className={`rounded-xl border border-slate-800 bg-[#0e1218] overflow-hidden text-xs shadow-inner ${className}`}>
+      {round.duelWinnerName && (
+        <div className="px-3 py-1.5 bg-amber-950/35 border-b border-amber-500/20 text-[11px] text-amber-200 flex items-center justify-between">
+          <span className="font-semibold">Duel Hand Winner: {round.duelWinnerName} (+Bounty Token)</span>
+          <span className="text-amber-300/80 text-[10px]">1v1 Bounty Duel</span>
+        </div>
+      )}
       {round.curseLabel && isL3 && (
         <div className="px-3 py-1.5 bg-purple-950/40 border-b border-purple-500/20 text-[11px] text-purple-200 flex items-center justify-between">
           <span className="font-semibold">Table Curse: {round.curseLabel}</span>
@@ -82,7 +88,7 @@ export default function RoundBreakdownTable({ round, className = '' }) {
               ))}
             </tr>
 
-            {/* Row 2: Absolute (=) - One row explaining it */}
+            {/* Row 2: Absolute (=) - Result only */}
             <tr className="hover:bg-slate-800/20 bg-slate-900/30">
               <td className="py-2 px-3 font-semibold text-slate-300 sticky left-0 bg-[#0e1218] z-10 border-r border-slate-800">
                 <div>Absolute (=)</div>
@@ -93,21 +99,15 @@ export default function RoundBreakdownTable({ round, className = '' }) {
                   {data.folded ? (
                     <span className="text-slate-500">—</span>
                   ) : data.absolute.applied ? (
-                    <div>
-                      <div className="font-bold text-cyan-300">{data.absolute.label}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">{data.absolute.explanation}</div>
-                    </div>
+                    <span className="font-bold text-cyan-300">{data.absolute.label}</span>
                   ) : (
-                    <div>
-                      <span className="text-slate-400">None</span>
-                      <span className="text-[10px] text-slate-500 ml-1">({data.absolute.valueText})</span>
-                    </div>
+                    <span className="text-slate-400">None</span>
                   )}
                 </td>
               ))}
             </tr>
 
-            {/* Row 3: Blackjack - One row explaining it */}
+            {/* Row 3: Blackjack - Result only */}
             <tr className="hover:bg-slate-800/20">
               <td className="py-2 px-3 font-semibold text-slate-300 sticky left-0 bg-[#0e1218] z-10 border-r border-slate-800">
                 <div>Blackjack</div>
@@ -118,12 +118,9 @@ export default function RoundBreakdownTable({ round, className = '' }) {
                   {data.folded ? (
                     <span className="text-slate-500">—</span>
                   ) : data.blackjack.applied ? (
-                    <div>
-                      <div className="font-bold text-amber-300">{data.blackjack.label}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">{data.blackjack.explanation}</div>
-                    </div>
+                    <span className="font-bold text-amber-300">{data.blackjack.label}</span>
                   ) : (
-                    <span className="text-slate-400">None (0)</span>
+                    <span className="text-slate-400">None</span>
                   )}
                 </td>
               ))}

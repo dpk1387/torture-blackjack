@@ -5,7 +5,7 @@ description: "Official terminology, Freebet terms, table position naming backwar
 
 # Definitions & Table Positions
 
-This page defines every official term used across Torture Blackjack rules, game variants (**Torture 31** and **Torture Freebet**), gameplay, the Live Scorekeeper, and the `.xlsx` Score Sheets.
+This page defines every official term used across Torture Blackjack rules, game variants (**Torture 31**, **Torture Freebet**, and **Torture Duel**), gameplay, the Live Scorekeeper, and the `.xlsx` Score Sheets.
 
 ---
 
@@ -91,4 +91,21 @@ In Levels 2 and 3, extra Junk information is always balanced by **upcard exposur
 | **5–6 max** | `BTN`, `CO` | Everyone else (`HJ`, `LJ`, `UTG`, `-1`) |
 | **7–8 max** | `BTN`, `CO`, `HJ` | Everyone else (`LJ`, `UTG`, `-1`, `-2`, `-3`) |
 
+*(Note: In **Torture 31**, exposure scales: 2–4p: BTN 2, CO 1; 5–6p: BTN 2, CO/HJ 1; 7–8p: BTN/CO 2, HJ/LJ 1. In **Torture Duel**, BTN exposes 1 card; CO stays completely hidden).*
+
 > **Junk-Blind Override:** A **Junk-Blind** player sees `0` Junk Cards on their next non-Dealer Junk turn regardless of seat. The Dealer (`BTN`) is never Junk-Blind; if a folded player rotates to Dealer next, **Junk-Blind** carries past their Dealer turn to their following non-Dealer round.
+
+---
+
+## 5. Torture Duel Terms *(Heads-Up Variant)*
+
+| Term | Definition |
+| :--- | :--- |
+| **Bounty Tokens** | Gold tokens placed in the center table pot (starting with `5`) awarded `1` per round win, functioning as a cash-in currency. |
+| **Streak Bonus** | Winning `3` rounds in a row grants an immediate free Bounty Token. |
+| **Erase the Past** | Duel pre-bounty cash-in costing `3` tokens that immediately reduces the player's cumulative Forfeit Points (`FP`) by `3`. |
+| **The Shield** | Duel pre-bounty cash-in costing `3` tokens that negates the next Bust or Loss penalty this round (scoring `+0` instead of `+1` or `+2`). |
+| **The Override** | Duel post-junk cash-in costing `3` tokens that forces the opponent to discard and redraw their starting hand before they take `2` aggressive actions. |
+| **Armed Round Hard Cap** | If a player remains armed for `4` consecutive rounds at round end, they automatically collect the highest armed tier FP and clear armed status. |
+| **Sudden Death Cap** | The match ends immediately when either player reaches `10 Total FP`. The player with lower FP wins (ties broken by lower Current Score). |
+

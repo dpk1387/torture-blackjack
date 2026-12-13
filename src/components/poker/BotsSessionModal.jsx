@@ -17,7 +17,8 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
   const rawVariant = session.setup?.variant || session.game?.variant || 'normal';
   const isT31 = rawVariant === 'torture31';
   const isFreebet = rawVariant === 'freebet';
-  const variantLabel = isT31 ? 'Torture 31' : isFreebet ? 'Torture Freebet' : 'Torture Blackjack';
+  const isDuel = rawVariant === 'duel';
+  const variantLabel = isT31 ? 'Torture 31' : isFreebet ? 'Torture Freebet' : isDuel ? 'Torture Duel' : 'Torture Blackjack';
   const difficultyId = session.setup?.difficulty ?? session.game?.difficulty ?? 'medium';
   const diffLabel = BOT_DIFFICULTIES.find((d) => d.id === difficultyId)?.label || difficultyId;
   const seatCount = session.setup?.seats ?? session.game?.seats?.length ?? 6;
@@ -62,6 +63,11 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
               {isFreebet && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase border bg-violet-950/60 border-violet-500/40 text-violet-300">
                   Torture Freebet
+                </span>
+              )}
+              {isDuel && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase border bg-amber-950/60 border-amber-500/40 text-amber-300">
+                  Torture Duel
                 </span>
               )}
               <h2 className="text-base font-bold text-white truncate">
@@ -179,24 +185,28 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
             )}
           </div>
 
-          {/* Forfeits (Levels 1 & 2) */}
-          {level >= 1 && forfeits.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-[#1a1d22] p-4">
-              <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">
-                Configured Forfeits
+          {/* Forfeits (Levels 1–3) */}
+          {level >= 1 && forfeits.length > 0 && (() => {
+            const forfeitScoringMode = session.game?.forfeitScoringMode || session.setup?.forfeitScoringMode || 'linear';
+            const isThresholdEqual = level === 3 && forfeitScoringMode === 'threshold_equal';
+            return (
+              <div className="rounded-xl border border-slate-800 bg-[#1a1d22] p-4">
+                <div className="text-[10px] uppercase tracking-widest font-bold text-slate-400 mb-2">
+                  Configured Forfeits{isThresholdEqual ? ' · Threshold-Equal FP' : ''}
+                </div>
+                <div className="grid sm:grid-cols-2 gap-2 text-xs">
+                  {forfeits.map((f, i) => (
+                    <div key={i} className="flex items-center justify-between rounded-lg bg-[#121417] border border-slate-800 px-3 py-2">
+                      <span className="text-slate-200 truncate">{f.label}</span>
+                      <span className="tabular-nums text-rose-300 font-bold ml-2 shrink-0">
+                        Score {f.threshold} ({isThresholdEqual ? f.threshold : i + 1} FP)
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="grid sm:grid-cols-2 gap-2 text-xs">
-                {forfeits.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between rounded-lg bg-[#121417] border border-slate-800 px-3 py-2">
-                    <span className="text-slate-200 truncate">{f.label}</span>
-                    <span className="tabular-nums text-rose-300 font-bold ml-2 shrink-0">
-                      Score {f.threshold} ({i + 1} FP)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Round History */}
           <div>

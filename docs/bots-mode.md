@@ -5,7 +5,7 @@ description: "Complete guide to Play Bots Mode (/bots): variant selection menu, 
 
 # Play Bots Mode (`/bots`)
 
-Practice **Torture Blackjack**, **Torture 31**, or **Torture Freebet** against AI opponents across **Levels 0, 1, 2, and 3** *(Levels 2–3 only for Torture Freebet)*.
+Practice **Torture Blackjack**, **Torture 31**, **Torture Freebet**, or **Torture Duel** against AI opponents across **Levels 0, 1, 2, and 3** *(Levels 2–3 only for Torture Freebet and Torture Duel)*.
 
 ---
 
@@ -16,6 +16,7 @@ Press **Start Game** on the Home screen to open the **Choose Game Variant** menu
 - **Torture Blackjack** *(Levels 0–3)*: Target `21`, 2-card deal, 2-hand splits, S17 Dealer (Levels 0–1), Double Down, Quad Splits.
 - **Torture 31** *(Levels 0–3)*: Target `31`, 3-card deal, Blackjack = `A-10-10` *(Ace + any two `10`-value cards `10/J/Q/K`)*, 3-hand splits, S27 Dealer (Levels 0–1), Double Down (`0–1` hit) & Triple Down (`0` hits), Sextuple Splits.
 - **Torture Freebet** *(Levels 2–3 only)*: Target `21`, 2-card deal. All Splits except `10`s (`2-2..9-9`, `A-A`) and all Doubles are free (`-2` Double Win / `+1` Loss or Bust), and `Push +1` applies to all live non-Blackjack players if and only if the Dealer busts on `22`.
+- **Torture Duel** *(Levels 2–3 only)*: Strictly 2-player heads-up duel (`CO` vs `BTN`). Direct zero-sum scoring (`Win -1`, `Loss +1`, `Push +0`, `Bust +1`, no Dealer No-BJ Win ±2). Center table pot holds 6 Bounty Tokens (`Gold Coins`). Win rounds to claim tokens; 3-win streaks award a free token. Cash in 3 tokens for **Erase the Past** (-3 FP), **The Shield** (shield next bust/loss to +0), or **The Override** (force opponent to redraw starting hand before 2 aggressive actions). 4-round armed auto-cap and 10 FP Sudden Death elimination cap.
 
 Once inside Play Bots setup:
 

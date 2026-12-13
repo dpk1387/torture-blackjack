@@ -104,9 +104,13 @@ export default function LiveScorekeeper() {
   const [names, setNames] = useState<string[]>(() =>
     Array.from({ length: 8 }, (_, i) => saved?.players?.[i]?.name || `P${i + 1}`)
   );
-  const [lfs, setLfs] = useState<number>(saved?.config.lfs ?? 4);
+  const [lfs, setLfs] = useState<number>(saved?.config.lfs ?? 3);
   const [hfs, setHfs] = useState<number>(saved?.config.hfs ?? 7);
-  const [standardFloor, setStandardFloor] = useState<number>(saved?.config.standardFloor ?? -3);
+  const [standardFloor, setStandardFloor] = useState<number>(
+    saved && saved.config.level >= 2 && Number.isFinite(saved.config.standardFloor) && saved.config.standardFloor < 0
+      ? saved.config.standardFloor
+      : -3
+  );
 
   // Active game state
   const [gameState, setGameState] = useState<ScorekeeperState | null>(
@@ -137,9 +141,12 @@ export default function LiveScorekeeper() {
   };
 
   const handleStart = () => {
-    const cleanLfs = Math.max(1, Number(lfs) || 4);
+    const cleanLfs = Math.max(1, Number(lfs) || 3);
     const cleanHfs = Math.max(cleanLfs + 1, Number(hfs) || 7);
-    const cleanFloor = Number.isFinite(Number(standardFloor)) ? Number(standardFloor) : -3;
+    const cleanFloor =
+      Number.isFinite(Number(standardFloor)) && Number(standardFloor) < 0
+        ? Number(standardFloor)
+        : -3;
     const config: ScorekeeperConfig = {
       level,
       playerCount,
@@ -225,6 +232,9 @@ export default function LiveScorekeeper() {
 
   const handleResetToSetup = () => {
     setConfirmReset(false);
+    if (gameState && gameState.config.level < 2) {
+      setStandardFloor(-3);
+    }
     saveScorekeeperState(null);
     setGameState(null);
     resetEntries();
@@ -263,7 +273,12 @@ export default function LiveScorekeeper() {
                   <button
                     key={lvl}
                     type="button"
-                    onClick={() => setLevel(lvl)}
+                    onClick={() => {
+                      setLevel(lvl);
+                      if (lvl >= 2 && !(Number(standardFloor) < 0)) {
+                        setStandardFloor(-3);
+                      }
+                    }}
                     className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
                       selected
                         ? 'border-emerald-500/70 bg-emerald-950/40 text-white'
@@ -362,7 +377,7 @@ export default function LiveScorekeeper() {
                     </label>
                     <input
                       type="number"
-                      max={0}
+                      max={-1}
                       value={standardFloor}
                       onChange={(e) => setStandardFloor(Number(e.target.value))}
                       className="w-full px-3 py-2 rounded-lg border border-[#2a2f37] bg-[#121417] text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500/60"
@@ -547,6 +562,7 @@ export default function LiveScorekeeper() {
               const isDealer = p.seat === dealerSeat;
               const entry = entries[p.seat] || createEmptyEntry();
               const preview = previewPlayerRound(p, entry, config, isDealer);
+              const pm = config.level === 3 && Boolean(entry.pressed) && p.score >= 0 ? 2 : 1;
 
               return (
                 <div
@@ -903,6 +919,7 @@ export default function LiveScorekeeper() {
                                       doubleBustCount: key === 'none' ? entry.doubleBustCount : 0,
                                       bustCount: key === 'none' ? entry.bustCount : 0,
                                       loseNoBjDealer: key === 'none' ? entry.loseNoBjDealer : false,
+                                      doubleLossDealerCount: key === 'none' ? (entry.doubleLossDealerCount || 0) : 0,
                                       doubleLossCount: key === 'none' ? entry.doubleLossCount : 0,
                                       lossCount: key === 'none' ? entry.lossCount : 0,
                                       quadW: key === 'quad' ? entry.quadW : 0,
@@ -927,66 +944,47 @@ export default function LiveScorekeeper() {
                                 <CounterButton
                                   label="W"
                                   value={entry.quadW}
-                                  max={4 - entry.quadP - entry.quadL}
+                                  max={
+                                    entry.quadP === 0 && entry.quadL === 0
+                                      ? 6
+                                      : Math.max(0, 4 - entry.quadP - entry.quadL)
+                                  }
                                   accent="emerald"
                                   onChange={(v) =>
                                     updateEntry(p.seat, {
                                       quadW: v,
-                                      quadBonus: v === 4 ? entry.quadBonus : 'none',
+                                      quadBonus: 'none',
                                     })
                                   }
                                 />
                                 <CounterButton
                                   label="P"
                                   value={entry.quadP}
-                                  max={4 - entry.quadW - entry.quadL}
+                                  max={Math.max(0, 4 - Math.min(4, entry.quadW) - entry.quadL)}
                                   onChange={(v) =>
-                                    updateEntry(p.seat, { quadP: v, quadBonus: 'none' })
+                                    updateEntry(p.seat, {
+                                      quadP: v,
+                                      quadW: v > 0 ? Math.min(entry.quadW, 4 - v - entry.quadL) : entry.quadW,
+                                      quadBonus: 'none',
+                                    })
                                   }
                                 />
                                 <CounterButton
                                   label="L"
                                   value={entry.quadL}
-                                  max={4 - entry.quadW - entry.quadP}
+                                  max={Math.max(0, 4 - Math.min(4, entry.quadW) - entry.quadP)}
                                   accent="rose"
                                   onChange={(v) =>
-                                    updateEntry(p.seat, { quadL: v, quadBonus: 'none' })
+                                    updateEntry(p.seat, {
+                                      quadL: v,
+                                      quadW: v > 0 ? Math.min(entry.quadW, 4 - entry.quadP - v) : entry.quadW,
+                                      quadBonus: 'none',
+                                    })
                                   }
                                 />
-                                {entry.quadW === 4 && entry.quadP === 0 && entry.quadL === 0 && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateEntry(p.seat, {
-                                          quadBonus: entry.quadBonus === 'apex' ? 'none' : 'apex',
-                                        })
-                                      }
-                                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                                        entry.quadBonus === 'apex'
-                                          ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
-                                          : 'border-[#2a2f37] bg-[#121417] text-slate-300'
-                                      }`}
-                                    >
-                                      Apex (=-7)
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateEntry(p.seat, {
-                                          quadBonus: entry.quadBonus === 'god' ? 'none' : 'god',
-                                        })
-                                      }
-                                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                                        entry.quadBonus === 'god'
-                                          ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
-                                          : 'border-[#2a2f37] bg-[#121417] text-slate-300'
-                                      }`}
-                                    >
-                                      God (=-8)
-                                    </button>
-                                  </>
-                                )}
+                                <span className="text-[11px] text-slate-400">
+                                  5-0-0 = Apex (-7) · 6-0-0 = God (-8)
+                                </span>
                               </div>
                             )}
                           </>
@@ -1003,8 +1001,8 @@ export default function LiveScorekeeper() {
                             {(
                               [
                                 ['none', 'None'],
-                                ['sole_bj', 'Sole BJ (-3)'],
-                                ['bj', 'BJ (-2)'],
+                                ['sole_bj', `Sole BJ (-${3 * pm})`],
+                                ['bj', `BJ (-${2 * pm})`],
                               ] as const
                             ).map(([key, label]) => {
                               const active = entry.bjTier === key;
@@ -1016,7 +1014,7 @@ export default function LiveScorekeeper() {
                                     updateEntry(p.seat, {
                                       bjTier: active ? 'none' : key,
                                       l2Abs: key !== 'none' && entry.l2Abs === 'two_bjs' ? 'none' : entry.l2Abs,
-                                      bjCount: key === 'bj' ? Math.max(1, entry.bjCount) : 1,
+                                      bjCount: 1,
                                     })
                                   }
                                   className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap cursor-pointer ${
@@ -1029,20 +1027,6 @@ export default function LiveScorekeeper() {
                                 </button>
                               );
                             })}
-                            {entry.bjTier === 'bj' && (
-                              <CounterButton
-                                label="Count"
-                                value={entry.bjCount}
-                                max={2}
-                                accent="emerald"
-                                onChange={(v) =>
-                                  updateEntry(p.seat, {
-                                    bjCount: v,
-                                    bjTier: v === 0 ? 'none' : 'bj',
-                                  })
-                                }
-                              />
-                            )}
                           </div>
 
                           {/* Row C: Wins, Busts, Losses (+/-) */}
@@ -1063,7 +1047,7 @@ export default function LiveScorekeeper() {
                                     : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
                                 }`}
                               >
-                                Dealer No-BJ Win (-2)
+                                Dealer No-BJ Win (-{2 * pm})
                               </button>
                             ) : (
                               <button
@@ -1077,19 +1061,21 @@ export default function LiveScorekeeper() {
                                     : 'border-[#2a2f37] bg-[#121417] text-slate-300 hover:border-slate-500'
                                 }`}
                               >
-                                Lose No-BJ Dealer (+2)
+                                Lose No-BJ Dealer (+{2 * pm})
                               </button>
                             )}
 
+                            {!isDealer && (
+                              <CounterButton
+                                label={`2× Win (-${2 * pm})`}
+                                value={entry.doubleWinCount}
+                                max={2}
+                                accent="emerald"
+                                onChange={(v) => updateEntry(p.seat, { doubleWinCount: v })}
+                              />
+                            )}
                             <CounterButton
-                              label="2× Win (-2)"
-                              value={entry.doubleWinCount}
-                              max={2}
-                              accent="emerald"
-                              onChange={(v) => updateEntry(p.seat, { doubleWinCount: v })}
-                            />
-                            <CounterButton
-                              label="Win (-1)"
+                              label={`Win (-${1 * pm})`}
                               value={entry.winCount}
                               max={2}
                               accent="emerald"
@@ -1101,29 +1087,42 @@ export default function LiveScorekeeper() {
                               max={4}
                               onChange={(v) => updateEntry(p.seat, { pushCount: v, doublePushCount: 0 })}
                             />
+                            {!isDealer && (
+                              <CounterButton
+                                label={`2× Bust (+${2 * pm})`}
+                                value={entry.doubleBustCount}
+                                max={2}
+                                accent="rose"
+                                onChange={(v) => updateEntry(p.seat, { doubleBustCount: v })}
+                              />
+                            )}
                             <CounterButton
-                              label="2× Bust (+1)"
-                              value={entry.doubleBustCount}
-                              max={2}
-                              accent="rose"
-                              onChange={(v) => updateEntry(p.seat, { doubleBustCount: v })}
-                            />
-                            <CounterButton
-                              label="Bust (+1)"
+                              label={`Bust (+${1 * pm})`}
                               value={entry.bustCount}
                               max={2}
                               accent="rose"
                               onChange={(v) => updateEntry(p.seat, { bustCount: v })}
                             />
+                            {!isDealer && (
+                              <CounterButton
+                                label={`2× Loss vs D (+${2 * pm})`}
+                                value={entry.doubleLossDealerCount || 0}
+                                max={2}
+                                accent="rose"
+                                onChange={(v) => updateEntry(p.seat, { doubleLossDealerCount: v })}
+                              />
+                            )}
+                            {!isDealer && (
+                              <CounterButton
+                                label={`2× Loss (+${1 * pm})`}
+                                value={entry.doubleLossCount}
+                                max={2}
+                                accent="rose"
+                                onChange={(v) => updateEntry(p.seat, { doubleLossCount: v })}
+                              />
+                            )}
                             <CounterButton
-                              label="2× Loss (+1)"
-                              value={entry.doubleLossCount}
-                              max={2}
-                              accent="rose"
-                              onChange={(v) => updateEntry(p.seat, { doubleLossCount: v })}
-                            />
-                            <CounterButton
-                              label="Loss (+1)"
+                              label={`Loss (+${1 * pm})`}
                               value={entry.lossCount}
                               max={2}
                               accent="rose"
