@@ -61,7 +61,19 @@ export default function RoundBreakdownTable({ round, className = '' }) {
                 <td key={idx} className="py-2 px-3">
                   {data.folded ? (
                     <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950/80 border border-rose-500/40 text-rose-300">
-                      Folded (0 change)
+                      Fold
+                    </span>
+                  ) : data.statusHands?.length > 0 ? (
+                    <span className="tabular-nums font-semibold text-slate-200">
+                      {data.statusHands.map((hand, hIdx) => (
+                        <React.Fragment key={hIdx}>
+                          {hIdx > 0 && <span className="text-slate-500"> / </span>}
+                          {hand.mult > 1 && <span className="text-slate-400">{hand.mult}× </span>}
+                          <span className={hand.isBust ? 'text-rose-400 font-bold' : 'text-slate-200 font-semibold'}>
+                            {hand.total}
+                          </span>
+                        </React.Fragment>
+                      ))}
                     </span>
                   ) : (
                     <span className="text-slate-200 font-medium">{data.statusText}</span>
@@ -187,10 +199,10 @@ export default function RoundBreakdownTable({ round, className = '' }) {
                       <span className="text-slate-500">—</span>
                     ) : data.relative.press.applied ? (
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-950/80 border border-fuchsia-500/40 text-fuchsia-300">
-                        Press 2× (Doubled Rel)
+                        Press 2×
                       </span>
                     ) : (
-                      <span className="text-slate-400">No Press (1×)</span>
+                      <span className="text-slate-400">No Press</span>
                     )}
                   </td>
                 ))}
@@ -247,15 +259,12 @@ export default function RoundBreakdownTable({ round, className = '' }) {
                   <td key={idx} className="py-2 px-3">
                     {data.folded ? (
                       <span className="text-slate-500">—</span>
-                    ) : data.curses.label !== 'None (0)' ? (
-                      <div>
-                        <div className={`font-bold ${data.curses.valueText.startsWith('-') ? 'text-emerald-400' : 'text-purple-300'}`}>
-                          {data.curses.label}
-                        </div>
-                        <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">{data.curses.explanation}</div>
-                      </div>
+                    ) : data.curses.applied ? (
+                      <span className={`font-bold ${data.curses.value < 0 ? 'text-emerald-400' : 'text-purple-300'}`}>
+                        {data.curses.label}
+                      </span>
                     ) : (
-                      <span className="text-slate-500">None (0)</span>
+                      <span className="text-slate-500">0</span>
                     )}
                   </td>
                 ))}
@@ -271,11 +280,13 @@ export default function RoundBreakdownTable({ round, className = '' }) {
                 const net = data.netChange;
                 const netColor = data.folded
                   ? 'text-slate-400'
-                  : net < 0
-                    ? 'text-emerald-400'
-                    : net > 0
-                      ? 'text-rose-300'
-                      : 'text-slate-300';
+                  : data.isHfsReset
+                    ? 'text-rose-300'
+                    : net < 0
+                      ? 'text-emerald-400'
+                      : net > 0
+                        ? 'text-rose-300'
+                        : 'text-slate-300';
                 return (
                   <td key={idx} className="py-2.5 px-3">
                     <span className={`text-sm tabular-nums font-extrabold ${netColor}`}>
@@ -297,7 +308,9 @@ export default function RoundBreakdownTable({ round, className = '' }) {
                     {data.scoreAfter}
                   </div>
                   <div className="text-[9px] text-slate-500 font-normal">
-                    (was {data.scoreBefore})
+                    {data.isHfsReset && data.scoreBeforeHfs !== null
+                      ? `(was ${data.scoreBefore} · hit ${data.scoreBeforeHfs > 0 ? `+${data.scoreBeforeHfs}` : data.scoreBeforeHfs})`
+                      : `(was ${data.scoreBefore})`}
                   </div>
                   {data.forfeitTriggered && (
                     <div className="text-[10px] text-rose-300 font-bold mt-0.5 leading-tight">

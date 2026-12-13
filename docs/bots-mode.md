@@ -43,7 +43,7 @@ Once inside Play Bots setup:
 
 ### Levels 1–3 (`Press → Junk Chain` & Play)
 1. **Level 3 Pre-Deal Curse:** At the start of every Level 3 round, the Curse Card is drawn, displayed in the **Table Curse Bar** above the table, and shuffled back into the 52-card deck.
-2. **Press Step *(Level 3 only, start of your turn — applies to both Players and Dealer)*:** You first peek Card 1 only (Cards `2–3` remain hidden) and choose **Press** *(if score `> -3`)* or **No Press** before revealing the rest of your hand or entering the Junk Chain.
+2. **Press Step *(Level 3 only, start of your turn — applies to both Players and Dealer)*:** You first peek Card 1 only (Cards `2–3` remain hidden) and choose **Press** *(if score `>= 0`)*, **No Press**, or **Fold** *(eligible non-Dealers)* before revealing the rest of your hand or entering the Junk Chain.
 3. **Junk Chain Actions:**
    - **Level 1:** If you are the **Dealer (`D`)**, first choose your face-up Upcard (`1–2` in Normal, `1–3` in Torture 31), then inspect the single Junk Card and **Swap** (`1–2` or `1–3`) or **Pass (`Space` / `D`)**. Non-Dealer Players inspect the single Junk Card (unless **Junk-Blind**), then **Swap (`1–2` or `1–3`)**, **Pass (`Space` / `D`)**, or **Fold (`F`)** *(if eligible)*—the swapped card (or Card 1 on Pass) becomes your Upcard automatically.
    - **Levels 2–3 (1-Card Readers — before inspecting):** Press **`1`** (Look at Junk A) or **`2`** (Look at Junk B) first (unless Junk-Blind), or immediately **Switch Both (`B`)**, **Pass (`Space`)**, or **Fold (`F`)**. After inspecting 1 card, all swap options unlock—under **Touch-Move**, touching the uninspected Junk Card performs a blind swap.
@@ -54,7 +54,7 @@ Once inside Play Bots setup:
 4. **Play Actions (Player or Free-Play Level 2–3 Dealer):**
    - **Hit (`H`)** *(draw 1 face-up card)*
    - **Stand (`S`)** *(end current hand)*
-   - **Split / Free Split / Overbook (`P`):** In Normal, equal-value pairs (including different `10`-value cards like `K-10` or `Q-J`) show **Split** into 2 hands (`1` face-up card dealt per hand). In **Torture Freebet**, non-10 pairs (`2-2..9-9`, `A-A`) show **Free Split (P)** (Hand 2 costs `+0` on Loss/Bust), while `10`-value pairs still show paid **Split (P)**. In Torture 31, **Split** requires all 3 starting cards to share the same value (splits into 3 hands with 2 face-up cards per hand). In Level 3, unequal-value starting hands for non-Dealer Players show **Overbook (`+1`)**. In Levels 1–3, all initial split base cards remain hidden (`face down`) on each split hand until bust or showdown.
+   - **Split / Free Split / Overbook (`P`):** In Normal, equal-value pairs (including different `10`-value cards like `K-10` or `Q-J`) show **Split** into 2 hands. In **Torture Freebet**, non-10 pairs (`2-2..9-9`, `A-A`) show **Free Split (P)** (Hand 2 costs `+0` on Loss/Bust), while `10`-value pairs still show paid **Split (P)**. Across Normal/Freebet Splits, Quad Splits, and Level 3 **Overbook (`+1`)**, all initial cards are shown **face up**, each split hand's **2nd completion card** and **1st hit** are dealt **face down** *(hidden from the table; outlined with a dashed emerald border on your seat)*, and **additional hits** (plus Doubles) are dealt **face up**. In **Torture 31**, **Pair Splits** (`2` hands) reveal only your pair while **3-of-a-Kind Splits** (`3` hands), **Sextuple Splits** (`6` hands), and **Overbook (`+1`)** reveal your **full hand**; the **2nd and 3rd cards** in each Torture 31 split hand are **face down**, and **all hits are face up**.
    - **Double Down / Free Double & Triple Down *(Levels 2–3, unavailable on Quad/Sextuple Splits)*:** **Double Down (`D`)** deals 1 card (`2×` stakes; initial hand / DAS in Normal, or `0–1` hit in Torture 31). In **Torture Freebet**, the button appears as **Free Double (D)** (`-2` Win / `+1` Loss or Bust). **Triple Down (`T`)** is exclusive to Torture 31 (`2` cards, `3×` stakes; `6×` with Press, `0` hits only).
    - **Quad / Sextuple Splits *(Levels 2–3)*:** Automatically trigger when holding 4-of-a-kind or 2 pairs *(Normal/Freebet -> 4 hands)*, or 2 three-of-a-kinds or 3 pairs across 6 cards *(Torture 31 -> 6 hands)*.
 
@@ -68,6 +68,7 @@ Hotkeys work whenever it is your turn and no modal (`Settings`, `History`, `Rule
 | :--- | :--- | :--- |
 | **Press Step** *(Level 3, Players & Dealer)* | **`P`** | Declare **Press** off Card 1 only (doubles Relative `+/-` modifiers) |
 | **Press Step** *(Level 3, Players & Dealer)* | **`Space`** or **`N`** | **No Press** (reveals remaining starting cards & enters Junk Chain) |
+| **Press Step** *(Level 3, eligible non-Dealers)* | **`F`** | **Fold (`0`)** off Card 1 without swapping (triggers Junk-Blind next round) |
 | **Upcard Choice** *(L1 Dealer pre-Junk; L2–3 exposing seats post-Junk)* | **`1`** / **`2`** *(or **`3`** in T31)* | Flip Card 1, Card 2, or Card 3 face up as your Upcard |
 | **Level 2–3 Junk Read** *(1-card seats, before inspecting)* | **`1`** / **`2`** | **Look at Junk A** or **Look at Junk B** (unlocks `1–4` in Normal/Freebet or `1–6` in T31) |
 | **Level 1 Junk Chain** | **`1`** / **`2`** *(or **`3`** in T31)* | Swap Junk Card with Card 1, Card 2, or Card 3 |
@@ -75,10 +76,10 @@ Hotkeys work whenever it is your turn and no modal (`Settings`, `History`, `Rule
 | **Level 2–3 Junk Chain** *(Torture 31, 3 cards)* | **`1`–`3`** / **`4`–`6`** | `1`/`2`/`3`: `A <-> 1`/`2`/`3` · `4`/`5`/`6`: `B <-> 1`/`2`/`3` |
 | **Level 2–3 Junk Chain** *(Switch Both)* | **`B`** | Swap both `A` & `B` *(Normal/Freebet: immediate; T31: opens picker -> `1` `1&2`, `2` `1&3`, `3` `2&3`, or `Space`/`Esc`/`B` to cancel)* |
 | **Junk Chain** *(All Levels)* | **`Space`** | **Pass** Junk Card(s) unchanged *(in Level 1 only, `D` also passes)* |
-| **Junk Chain** *(eligible non-Dealer players)* | **`F`** | **Fold (`0`)** before swapping (voids Press; triggers Junk-Blind next round) |
+| **Junk Chain** *(eligible non-Dealer players)* | **`F`** | **Fold (`0`)** before swapping (triggers Junk-Blind next round) |
 | **Player / Dealer Turn** | **`H`** | **Hit** |
 | **Player / Dealer Turn** | **`S`** | **Stand** |
-| **Player / Dealer Turn** *(Levels 1–3)* | **`P`** | **Split** (`Free Split` on non-10 pairs in Freebet; `3` equal cards in T31; **Overbook** `+1` in Level 3 on non-splitting hands) |
+| **Player / Dealer Turn** *(Levels 1–3)* | **`P`** | **Split** (`Free Split` on non-10 pairs in Freebet; pair/`3` equal cards in T31; **Overbook** `+1` in Level 3 on non-splitting hands) |
 | **Player / Dealer Turn** *(Levels 2–3)* | **`D`** | **Double Down** / **Free Double** (deals 1 card; `0` hits in Normal/Freebet, or `0–1` hit in T31) |
 | **Player / Dealer Turn** *(Torture 31, Levels 2–3)* | **`T`** | **Triple Down** (deals 2 cards, `3×` stakes; `0` hits only) |
 | **Round Complete** | **`Enter`** or **`Space`** | Advance to **Next Round** |

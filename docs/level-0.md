@@ -1,48 +1,51 @@
 ---
 title: "Level 0 — Base Game"
-description: "Complete rules for Level 0: persistent 52-card deck, face-up dealing, H17 Dealer, head-to-head play, and scoring."
+description: "Complete standalone rules for Torture Blackjack Level 0: face-up dealing, S17 Dealer play, and lowest-hand-loses scoring."
 ---
 
 # Level 0 — Base Game
 
-**Level 0** is the entry-level format of Torture Blackjack. It strips away the Junk Chain, splits, and forfeits so players can learn golf-style Blackjack scoring against a standard Dealer.
+Level 0 is the stripped-down introductory format of **Torture Blackjack**. Players play face-up hands against an **S17** Dealer with no Junk Chain, no Splits, no Doubles, no Folds, and no Forfeits—where the lowest non-busted hand out of **everyone at the table (including the Dealer)** takes the Loss penalty and lower scores win.
+
+*Other Guides: [Master Rulebook](/docs/torture-blackjack-rules) · [Level 1](/docs/level-1) · [Level 2](/docs/level-2) · [Level 3](/docs/level-3) · [Definitions](/docs/definitions) · [Strategy Guide](/docs/strategy)*
 
 ---
 
-## 1. Setup & Deck Rule
+## 1. How the Dealer Deals
 
-- **Persistent Deck:** Level 0 uses a **persistent 52-card deck** across rounds. Cards remain out of circulation until the deck runs out, at which point it reshuffles.
-- **Dealer Rotation:** Choose a random starting Dealer (`D`); the Dealer button rotates clockwise by one seat after every round.
-- **No Splits or Forfeits:** Pair splitting, doubling down, folding, and Forfeits do not exist in Level 0.
-
----
-
-## 2. Deal & Turn Flow
-
-1. **The Deal:**
-   - Every non-Dealer **Player** receives **2 cards face up**.
-   - The **Dealer (`D`)** receives **1 upcard** (face up) and **1 hole card** (face down).
-2. **Immediate Natural Blackjack:**
-   - Any Player dealt a natural 2-card Blackjack (`21` with Ace + 10-value card) reveals it immediately and skips their Hit/Stand turn.
-3. **Player Turns:**
-   - Starting left of the Dealer and moving clockwise, each active Player may **Hit** (take another card face up) or **Stand** (end their turn).
-   - If a Player's total exceeds `21`, they **Bust** immediately.
-4. **Dealer Turn (H17):**
-   - After all Players finish, the Dealer flips their hole card face up and plays strictly by **H17**:
-     - Must **Hit** on `16` or **Soft `17`** (any `17` containing an Ace counted as `11`).
-     - Must **Stand** on **Hard `17`** or higher.
+- **Starting Setup & Button (`D`):** Every Participant starts at `0`. Choose a random starting Dealer (`D` button); the Dealer button rotates clockwise one seat after every round.
+- **Per-Round Shuffle:** Shuffle a **fresh 52-card deck before every round** (no persistent shoe across rounds).
+- **Dealing Layout:** In Level 0, the Dealer may deal cards in **any layout they want** (horizontal line, vertical pile, ladder, or any custom arrangement).
+- **The Deal:** Deal **2 cards face up** to every Player, and **1 card face up + 1 hole card face down** to the Dealer.
+- **No Splits, Doubles, Folds, or Forfeits:** Level 0 uses Hit and Stand actions only.
 
 ---
 
-## 3. Head-to-Head Scoring
+## 2. Turn Flow & `S17` Dealer
 
-In Level 0, Players compete **strictly against the Dealer**—not against other Players at the table. **Natural Blackjack strictly beats a non-Blackjack `21`** (made with 3 or more cards).
+- **Immediate Natural Blackjack:** Any Player dealt a natural 2-card Blackjack (`Ace + 10/J/Q/K`) leaves it revealed and skips their Hit/Stand turn.
+- **Player Turns:** Moving clockwise left of the Dealer, each active Player may **Hit** (draw a card face up) or **Stand**. Exceeding `21` busts immediately.
+- **Dealer Turn (`S17`):** After all Players finish, the Dealer flips their hole card face up and plays strictly under **S17** (must **Hit** on `16` or lower; must **Stand** on all `17`s or higher, including Soft `17`).
+
+---
+
+## 3. Table Scoring & Standings
+
+Every non-busted hand at the table—**both non-Dealer Players and the Dealer**—is compared together at showdown (**Natural Blackjack strictly beats a 3+-card `21`**):
 
 | Outcome | Operator | Condition |
 | :--- | :--- | :--- |
-| **Blackjack** | **`=-1`** *(Absolute)* | You hold a natural 2-card Blackjack and the Dealer does **not** have Blackjack. Sets your score to `-1`. |
-| **Push** | **`=0`** *(Absolute)* | You tie the Dealer, you beat the Dealer without a natural Blackjack (including if the Dealer busts while you do not), or both you and the Dealer hold natural Blackjacks. Sets your score to `0`. |
-| **Loss** | **`+1`** *(Relative)* | You hold a lower non-busted total than a non-busted Dealer (including a 3+-card `21` losing to a Dealer natural Blackjack). Adds `+1` to your score. |
-| **Bust** | **`+1`** *(Relative)* | Your hand exceeds `21`. Adds `+1` even if the Dealer also busts. |
+| **Blackjack** | **`=-1`** *(Absolute)* | Natural 2-card Blackjack (for a Player when the Dealer does not hold Blackjack, or for the Dealer when no Player holds Blackjack). Sets score directly to `-1`. |
+| **Push** | **`=0`** *(Absolute)* | Any surviving non-Blackjack hand that is **not** strictly the lowest non-busted hand (including beating everyone, tying for highest, finishing in the middle, or all survivors tying), or when both a Player and the Dealer hold Blackjack. Sets score directly to `0`. |
+| **Loss** | **`+1`** *(Relative)* | Sole or tied **lowest non-busted hand out of everyone at the table (including Players and the Dealer)** when at least one non-busted hand is strictly higher *(e.g., if the Dealer busts, the lowest surviving Player still takes `+1` unless all surviving Players tie; if the Dealer finishes lowest, the Dealer takes `+1`)*. |
+| **Bust** | **`+1`** *(Relative)* | Exceed `21` (applies even if another Participant or the Dealer also busts). |
 
-> **Level 0 Standings:** Players are ranked strictly by lowest **Current Score**.
+- **Ranking:** Lowest **Current Score** wins.
+
+---
+
+## 4. Live Session End Formats
+
+- **Orbits:** Fixed number of full Dealer button rotations around the table (e.g., `3` orbits).
+- **Rounds:** Exact number of hands played (e.g., `3 × number of players`).
+- **Open Table:** Play until the table agrees to stop and compare final standings.

@@ -19,13 +19,16 @@ This page defines every official term used across Torture Blackjack rules, game 
 | **Blackjack** | A 2-card total of `21` made from an Ace and a 10-value card (`10`, `J`, `Q`, or `K`)—or in **Torture 31**, a 3-card total of `31` made from an Ace and any two 10-value cards (`10`, `J`, `Q`, or `K`, written `A-10-10`). In **Levels 1–3**, a natural-length `21` / `31` formed immediately after splitting also counts as a Blackjack for scoring. Any non-Blackjack `21` / `31` (including `A-A-9` and `4+`-card `31`s in Torture 31) strictly **loses to Blackjack**. |
 | **Bust** | Any hand whose total exceeds `21` _(or `31` in Torture 31)_. |
 | **Upcard** | An initial hole card flipped face up so the rest of the table can see it. |
-| **Junk Card(s)** | Face-down card(s) passed clockwise around the table during the **Junk Chain** before Hit/Stand play begins (`1` card in Level 1; `2` cards `A` and `B` in Levels 2–3). |
-| **Fold** | Exiting the round at the start of your Junk turn (before swapping) for `0` score change, revealing no cards, voiding Press, and passing the Junk Card(s) unchanged. Triggers **Junk-Blind** next round. |
-| **Junk-Blind** | A one-round status applied to a Player who folded the previous round. They must take their Junk turn without inspecting any Junk Card (they may still Fold again, Swap blind, or Pass blind). Clears after one Junk turn and never applies to the Dealer. |
+| **Junk Card(s)** | Face-down card(s) passed clockwise around the table during the **Junk Chain** before Hit/Stand play begins (`1` card in Level 1; `2` cards in Levels 2–3). |
+| **Fold** | Exiting the round for `0` score change (at the start of your Junk turn before swapping, or during Level 3's Press step), revealing no cards and passing the Junk Card(s) unchanged. Triggers **Junk-Blind** next round. |
+| **Junk-Blind** | A one-round status applied to a Player who folded the previous round. They must take their next non-Dealer Junk turn without inspecting any Junk Card (they may still Fold again, Swap blind, or Pass blind). Clears after one completed non-Dealer Junk turn and never applies to the Dealer (if they are Dealer next round, Junk-Blind carries past their Dealer turn). |
+| **Split Save** | If a Player draws their 4th card (6th card in Torture 31) which causes them to bust yet qualifies for a mandatory Quad Split (4 of a kind or 2 pairs) or Sextuple Split (2 three-of-a-kinds or 3 pairs), the Player performs the split instead of taking the bust penalty. Hitting on an already-split hand cannot quad split. |
+| **Quad / Sextuple Split Evasion** | Intentionally avoiding a mandatory Quad or Sextuple Split. Penalized with **`+1 Bust`** and **`+2 Penalty`** (total **`+3`**), and the Player is immediately declared **Junk-Blind** for their next non-Dealer turn. |
+| **Dealing Layout & Orientation** | Level 0 allows any dealing layout (line, pile, ladder, etc.). Level 1 allows any layout as long as split hands are clearly differentiated. Levels 2–3 require dealing strictly in a **horizontal line** for each participant (Double Down cards placed sideways; Torture 31 Triple Down cards placed sideways vertically next to each other). The horizontal line serves as proof allowing players to verify card draw order and catch evasion. |
 
 ---
 
-## 2. Scoring, Forfeit, Floor & Variant Terms
+## 2. Scoring, Forfeit & Floor Terms
 
 | Term | Definition |
 | :--- | :--- |
@@ -38,9 +41,6 @@ This page defines every official term used across Torture Blackjack rules, game 
 | **Standard Floor (Negative Limit)** | The negative score limit (`-3` in Levels 2–3) restricting how deep into negative points a Participant can drop without a Breakthrough. It is a cap on how negative you may go, not a protective minimum. |
 | **Breakthrough** | A rare Level 2–3 achievement (**Two+ Blackjacks `=-4`**, **True Sweep `=-5`**, **Apex `=-7`**, or **God `=-8`**) that unlocks a deeper Temporary Floor equal to the negative score reached until the Participant's score rises back to or above `-3`. |
 | **Press / Overbook / Table Curse** *(Level 3)* | **Press (`P`):** Peek Card 1 before Junk to double Relative (`+/-`) modifiers. **Overbooking (`P`):** Pay `+1` to split non-matching initial cards (`2` hands in Normal, `3` hands in Torture 31). **Table Curse:** Pre-deal card modifier (`♠`, `♥`, `♦`, or `♣`). |
-| **Free Split & Free Hand** *(Freebet)* | In **Torture Freebet** *(Levels 2–3)*, splitting any pair except `10`s (`2-2..9-9`, `A-A`) grants a **Free Split** and turns Hand 2 into a **Free Hand** (`Win -1`, `BJ -2/-3`, `Loss +0`, `Bust +0`). Splitting `10-10` remains a standard paid split. |
-| **Free Double** *(Freebet)* | In **Torture Freebet**, every Double Down is free (`Win -2`, `Loss/Bust +1` as normal, or `Lose to No-BJ Dealer +2`). |
-| **Dealer 22 Push** *(Freebet)* | In **Torture Freebet**, if and only if the Dealer busts out with exact **`22`**, all non-busted, non-Blackjack player hands push and score **`+1`**. Normal middle pushes remain `+0`. |
 
 ---
 
@@ -92,5 +92,5 @@ In Levels 2 and 3, extra Junk information is always balanced by **upcard exposur
 | **7–8 max** | `BTN`, `CO`, `HJ` | Everyone else (`LJ`, `UTG`, `-1`, `-2`, `-3`) |
 
 <Card title="Junk-Blind Override" type="note" horizontal>
-  A **Junk-Blind** player sees `0` Junk Cards for one turn regardless of seat. The Dealer (`BTN`) is never Junk-Blind.
+  A **Junk-Blind** player sees `0` Junk Cards on their next non-Dealer Junk turn regardless of seat. The Dealer (`BTN`) is never Junk-Blind; if a folded player rotates to Dealer next, **Junk-Blind** carries past their Dealer turn to their following non-Dealer round.
 </Card>

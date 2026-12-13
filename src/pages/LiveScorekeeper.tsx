@@ -30,7 +30,7 @@ import {
 } from '@/lib/liveScorekeeper';
 
 const LEVEL_META: Record<ScorekeeperLevel, { label: string; desc: string }> = {
-  0: { label: 'Level 0', desc: 'Head-to-head vs Dealer. Blackjack =-1 (beats 3+-card 21), Push =0, Loss/Bust +1.' },
+  0: { label: 'Level 0', desc: 'S17 Dealer; lowest non-busted hand at the table (incl. Dealer) takes Loss +1. Blackjack =-1, Push =0, Bust +1.' },
   1: { label: 'Level 1', desc: 'All-table scoring, Fold (0) / Junk-Blind, Splits, Forfeits (LFS). Ranked by Score + FP.' },
   2: { label: 'Level 2', desc: 'Abs + Rel scoring (Push +0), Fold (0) / Junk-Blind, Floor (-3), Breakthroughs, Quad Splits, HFS reset. Ranked by FP then Score.' },
   3: { label: 'Level 3', desc: 'All Level 2 rules plus Press (2× Rel), Overbook (+1, no Two BJs), & Table Curse (+/-) in 7-step order.' },
@@ -762,10 +762,10 @@ export default function LiveScorekeeper() {
                           </span>
                           <button
                             type="button"
-                            disabled={p.score <= config.standardFloor}
+                            disabled={p.score < 0}
                             title={
-                              p.score <= config.standardFloor
-                                ? `Cannot Press at or below Standard Floor (${config.standardFloor})`
+                              p.score < 0
+                                ? 'Cannot Press with a negative score (< 0)'
                                 : 'Double Relative (+/-) score modifiers this round'
                             }
                             onClick={() => updateEntry(p.seat, { pressed: !entry.pressed })}

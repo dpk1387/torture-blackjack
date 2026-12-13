@@ -963,9 +963,9 @@ async function buildLevel3() {
   applyStyle(ov.getCell('B12'), { font: FONT_HEADER, fill: FILL_HEADER, border: BORDER_THIN, alignment: { horizontal: 'left', vertical: 'middle' } });
 
   const notes = [
-    ['Fold (0) & Junk-Blind', 'Enter 1 in Fold (0) to exit at 0 change (voids Press; carries Score, Armed, Floor). Cannot fold as Dealer or with score < 0; causes Junk-Blind next round.'],
+    ['Fold (0) & Junk-Blind', 'Enter 1 in Fold (0) to exit at 0 change (carries Score, Armed, Floor). Cannot fold as Dealer or with score < 0; causes Junk-Blind next round.'],
     ['1. Abs (=) & 2. Rel (+/-)', 'Absolute (=) resolves first (Quad Splits, Two Blackjacks =-4 if NOT Overbooked). Relative (+/-) resolves next (Wins, Losses, Busts, Push +0).'],
-    ['3. Press (2× Rel)', 'Enter 1 in Press to double Relative (+/-) modifiers (blocked at <= Standard Floor -3; voided on Fold; never doubles Abs, Overbook, or Curse).'],
+    ['3. Press (2× Rel)', 'Enter 1 in Press to double Relative (+/-) modifiers (blocked at any negative score < 0; never doubles Abs, Overbook, or Curse).'],
     ['4. Overbook (+1)', 'Enter 1 in Overbook for non-Dealer universal split (+1 score penalty). Overbook hands cannot claim Two Blackjacks (=-4).'],
     ['5. Curse · 6. Floor · 7. FP', 'Enter signed Curse delta (♠/♦/♣ Push: +1, ♥ Bonus: -1), then Floor/Breakthrough clamp and Forfeit/HFS checks apply. Ranked by FP first, then Score.'],
   ];
@@ -1089,7 +1089,7 @@ async function buildLevel3() {
       const bjGuardTerm = `IF(N(R${r})>0,-3,-2*N(S${r}))`;
       const relFormula = `IF(OR(${inactive},NOT(${hasInput}),N(J${r})>0),"",IF(OR(AND(N(P${r})>0,N(AF${r})=0),SUM(K${r}:M${r})>0),0,${bjGuardTerm}-2*N(T${r})-2*N(U${r})-N(V${r})+2*N(Y${r})+N(Z${r})+2*N(AA${r})+2*N(AB${r})+N(AC${r})))`;
 
-      const pressMult = `IF(AND(N(AE${r})>0,${prevScore}>Overview!$D$6),2,1)`;
+      const pressMult = `IF(AND(N(AE${r})>0,${prevScore}>=0),2,1)`;
       const overbookVal = `IF(AND(N(AF${r})>0,$E${r}=FALSE),1,0)`;
       const curseVal = `N(AG${r})`;
 
@@ -1177,11 +1177,11 @@ async function buildLevel3() {
       lr.getCell(r, 31).dataValidation = {
         type: 'custom',
         allowBlank: true,
-        formulae: [`OR(N($AE${r})=0,AND(${prevScore}>Overview!$D$6,N($J${r})=0))`],
+        formulae: [`OR(N($AE${r})=0,AND(${prevScore}>=0,N($J${r})=0))`],
         showErrorMessage: true,
         errorStyle: 'stop',
         errorTitle: 'Press Not Allowed',
-        error: 'Cannot Press at or below Standard Floor, or on a Folded row.',
+        error: 'Cannot Press with a negative score (< 0) or on a Folded row.',
       };
       lr.getCell(r, 32).dataValidation = {
         type: 'custom',

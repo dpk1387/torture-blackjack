@@ -58,6 +58,7 @@ During your turn, you can click buttons or press hotkeys:
 | :--- | :--- | :--- |
 | **Press Step** *(Level 3, Players & Dealer)* | **`P`** | Declare **Press** off Card 1 only (doubles Relative `+/-` modifiers) |
 | **Press Step** *(Level 3, Players & Dealer)* | **`Space`** or **`N`** | **No Press** (reveals remaining starting cards & enters Junk Chain) |
+| **Press Step** *(Level 3, eligible non-Dealers)* | **`F`** | **Fold (`0`)** off Card 1 without swapping (triggers Junk-Blind next round) |
 | **Upcard Choice** *(L1 Dealer pre-Junk; L2–3 exposing seats post-Junk)* | **`1`** / **`2`** *(or **`3`** in T31)* | Flip Card 1, Card 2, or Card 3 face up as your Upcard |
 | **Level 2–3 Junk Read** *(1-card seats, before inspecting)* | **`1`** / **`2`** | **Look at Junk A** or **Look at Junk B** (unlocks `1–4` in Normal/Freebet or `1–6` in T31) |
 | **Level 1 Junk Chain** | **`1`** / **`2`** *(or **`3`** in T31)* | Swap Junk Card with Card 1, Card 2, or Card 3 |
@@ -65,7 +66,7 @@ During your turn, you can click buttons or press hotkeys:
 | **Level 2–3 Junk Chain** *(Torture 31, 3 cards)* | **`1`–`3`** / **`4`–`6`** | `1–3`: `A <-> 1..3` · `4–6`: `B <-> 1..3` |
 | **Level 2–3 Junk Chain** *(Switch Both)* | **`B`** | Swap both `A` & `B` *(Normal/Freebet: immediate; T31: opens picker -> `1` `1&2`, `2` `1&3`, `3` `2&3`, or `Space`/`Esc`/`B` to cancel)* |
 | **Junk Chain** *(All Levels)* | **`Space`** | **Pass** Junk Card(s) unchanged *(in Level 1 only, `D` also passes)* |
-| **Junk Chain** *(eligible non-Dealer players)* | **`F`** | **Fold (`0`)** before swapping (voids Press; triggers Junk-Blind next round) |
+| **Junk Chain** *(eligible non-Dealer players)* | **`F`** | **Fold (`0`)** before swapping (triggers Junk-Blind next round) |
 | **Player / Dealer Turn** | **`H`** | **Hit** |
 | **Player / Dealer Turn** | **`S`** | **Stand** |
 | **Player / Dealer Turn** *(Levels 1–3)* | **`P`** | **Split** (`Free Split` on non-10 pairs in Freebet; `3` equal cards in T31; `Overbook (P)` `+1` in Level 3 on non-splitting hands) |
@@ -109,5 +110,5 @@ Click **Score Sheets** on the Home screen to download ready-to-use Excel / Googl
 - **`Live Rounds` Tab:**
   - **Frozen Top Scoreboard Strip:** Shows all active players' live scores (and `FP`) pinned above the grid.
   - **Color-Coded Columns:** **Blue** for Absolute (`=`) inputs, **Green** for Relative (`+/-`) inputs, **Purple** for Level 3 Modifiers (`Press`, `Overbook`, `Curse`), and **Yellow** for auto-calculated `Abs Score`, `Rel Score`, `End Score`, `Armed`, `Floor`, `Forfeit`, and `HFS` helper columns.
-  - **Fold & Junk-Blind (Levels 1–3):** Entering `1` in **`Fold (0)`** preserves your previous score, voids Press, bypasses Abs/Rel scoring, and automatically marks **`Blind?`** (`TRUE`) on your row in the next round.
-  - **Double-Entry Safeguard:** Leave unused cells blank (enter `1`, `2`, etc. only where needed). Built-in validation blocks invalid combinations—such as combining `Fold` with active results or `Press`, pressing at or below Standard Floor, Overbooking as Dealer or with `Two Blackjacks`, or mixing mutually exclusive Blackjack tiers.
+  - **Fold & Junk-Blind (Levels 1–3):** Entering `1` in **`Fold (0)`** preserves your previous score, bypasses Abs/Rel scoring, and automatically marks **`Blind?`** (`TRUE`) on your row in the next round.
+  - **Double-Entry Safeguard:** Leave unused cells blank (enter `1`, `2`, etc. only where needed). Built-in validation blocks invalid combinations—such as combining `Fold` with active results or `Press`, pressing with a negative score (`< 0`), Overbooking as Dealer or with `Two Blackjacks`, or mixing mutually exclusive Blackjack tiers.

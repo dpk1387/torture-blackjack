@@ -396,7 +396,7 @@ export default function StartScreen() {
                 {
                   level: 0,
                   title: 'Level 0 Score Sheet',
-                  desc: 'Head-to-head vs Dealer · Blackjack (=-1, beats 3+-card 21), Push (=0), Loss/Bust (+1)',
+                  desc: 'S17 Dealer · Lowest non-busted hand (incl. Dealer) loses (+1); Blackjack (=-1, beats 3+-card 21), Push (=0), Bust (+1)',
                 },
                 {
                   level: 1,

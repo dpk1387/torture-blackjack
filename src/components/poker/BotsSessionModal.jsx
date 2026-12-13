@@ -3,6 +3,7 @@ import { Calendar, ChevronDown, ChevronUp, Play, TableProperties, Trash2, Trophy
 import { BOT_DIFFICULTIES } from '@/lib/bots';
 import { computeFinalStandings, formatEndConditionLabel } from '@/lib/tortureBlackjack';
 import RoundBreakdownTable from '@/components/poker/RoundBreakdownTable';
+import { formatParticipantNetSummary } from '@/lib/breakdownHelper';
 
 function formatScore(val) {
   const n = Number(val) || 0;
@@ -247,19 +248,7 @@ export default function BotsSessionModal({ session, onClose, onResume, onDelete 
                       {/* Front view: only change in score and new score */}
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
                         {(rh.participants || []).map((p, idx) => {
-                          const net = (p.scoreAfter ?? 0) - (p.scoreBefore ?? 0);
-                          const changeText = p.folded
-                            ? '0 (Fold)'
-                            : net > 0
-                              ? `+${net}`
-                              : `${net}`;
-                          const changeColor = p.folded
-                            ? 'text-slate-400'
-                            : net < 0
-                              ? 'text-emerald-400'
-                              : net > 0
-                                ? 'text-rose-300'
-                                : 'text-slate-300';
+                          const { text: changeText, colorClass: changeColor } = formatParticipantNetSummary(p, roundWithLevel);
                           return (
                             <div key={idx} className="rounded bg-[#121417] px-2.5 py-1.5 flex items-center justify-between gap-2 border border-slate-800/60">
                               <span className="truncate text-slate-300 font-medium">

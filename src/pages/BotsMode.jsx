@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, BookOpen, Check, History, LogOut, Plus, Save, Settings, TableProperties, Trash2, Trophy, X } from 'lucide-react';
 import RoundBreakdownTable from '@/components/poker/RoundBreakdownTable';
+import { formatParticipantNetSummary } from '@/lib/breakdownHelper';
 import {
   BOT_DIFFICULTIES,
   assignProfiles,
@@ -66,30 +67,30 @@ const LEVELS = [
   {
     id: 0,
     label: 'Level 0',
-    desc: 'Base game. Fresh 52-card deck shuffled every round, all player cards dealt face up. Compete strictly against the S17 Dealer (Hit / Stand).',
+    desc: 'Face-up hands, Hit & Stand vs. S17 Dealer; lowest non-busted hand loses.',
     disabled: false,
   },
   {
     id: 1,
     label: 'Level 1',
-    desc: 'Fresh deck per round, Junk Chain & Splits, Junk-Blind Fold, S17 Dealer. Table-wide scoring (tied lowest also loses) with Forfeits.',
+    desc: 'Hidden hands, 1-card Junk Chain, Splits, Folds & Forfeits.',
     disabled: false,
   },
   {
     id: 2,
     label: 'Level 2',
-    desc: 'Fresh deck per round, 2-Card Junk Chain (position-based 1 or 2-card inspection & exposure), Free-Play Dealer, Double Down, Quad Splits, Negative Floor Limit (-3) & Breakthroughs.',
+    desc: '2-card Junk Chain, Folds, Free-Play Dealer, Doubles, Quad Splits & -3 Floor.',
     disabled: false,
   },
   {
     id: 3,
     label: 'Level 3',
-    desc: 'All Level 2 rules plus Presses (peek 1st card, double Relative scores), Overbooking (universal split for +1), & Table Curses (dynamic suit/rank modifiers).',
+    desc: 'All Level 2 rules plus Card-1 Press (2×), Overbooking (+1) & Table Curses.',
     disabled: false,
   },
 ];
 
-function CardChip({ card, fourColor = false, delay = 0, label = null }) {
+function CardChip({ card, fourColor = false, delay = 0, label = null, hiddenFromTable = false }) {
   if (!card) {
     return (
       <span className="inline-flex items-center justify-center w-7 h-10 sm:w-8 sm:h-11 rounded-md bg-[#0f1319] border border-slate-700/70" />
@@ -120,7 +121,12 @@ function CardChip({ card, fourColor = false, delay = 0, label = null }) {
   const rankText = card.rank === 'T' ? '10' : card.rank;
   return (
     <span
-      className="relative inline-flex items-center justify-center w-7 h-10 sm:w-8 sm:h-11 rounded-md bg-white border border-slate-300 shadow-sm text-xs sm:text-sm font-black leading-none select-none"
+      title={hiddenFromTable ? 'Face down (hidden from table)' : undefined}
+      className={`relative inline-flex items-center justify-center w-7 h-10 sm:w-8 sm:h-11 rounded-md shadow-sm text-xs sm:text-sm font-black leading-none select-none ${
+        hiddenFromTable
+          ? 'bg-emerald-50 border-2 border-dashed border-emerald-600/80'
+          : 'bg-white border border-slate-300'
+      }`}
       style={{ animation: 'lcDealIn 200ms ease-out both', animationDelay: `${delay}ms` }}
     >
       <span className={color}>
@@ -141,14 +147,22 @@ function formatScore(val) {
   return n > 0 ? `+${n}` : String(n);
 }
 
-function shortenResult(deltaText, scoreAfter, scoreBefore, isFolded, triggeredForfeit = null) {
+function shortenResult(deltaText, scoreAfter, scoreBefore, isFolded, triggeredForfeit = null, scoreBeforeForfeit = undefined) {
   if (isFolded) return 'Fold (0)';
   if (!deltaText) return '—';
   if (scoreBefore !== undefined && scoreAfter !== undefined) {
-    const net = scoreAfter - scoreBefore;
-    const netText = net > 0 ? `+${net}` : `${net}`;
     const beforeText = formatScore(scoreBefore);
     const afterText = formatScore(scoreAfter);
+    if (triggeredForfeit?.isHF) {
+      if (scoreBeforeForfeit !== undefined && scoreBeforeForfeit !== null) {
+        const rawDelta = scoreBeforeForfeit - scoreBefore;
+        const rawDeltaText = formatScore(rawDelta);
+        return `${beforeText} → ${afterText} (${rawDeltaText}, HFS +${triggeredForfeit.fpAwarded} FP)`;
+      }
+      return `${beforeText} → ${afterText} (HFS, +${triggeredForfeit.fpAwarded} FP)`;
+    }
+    const net = scoreAfter - scoreBefore;
+    const netText = net > 0 ? `+${net}` : `${net}`;
     if (triggeredForfeit) {
       return `${beforeText} → ${afterText} (${netText}, +${triggeredForfeit.fpAwarded} FP)`;
     }
@@ -571,7 +585,7 @@ export default function BotsMode() {
       dealerName: dealerP?.name || '',
       curseLabel: settled.level === 3 && settled.curseCard ? describeCurse(settled.curseCard)?.shortLabel : null,
       heroOutcome: heroP?.scoreDeltaText || '',
-      heroNetText: shortenResult(heroP?.scoreDeltaText, heroP?.scoreAfter, heroP?.scoreBefore, heroP?.folded, heroP?.triggeredForfeit, settled.level),
+      heroNetText: shortenResult(heroP?.scoreDeltaText, heroP?.scoreAfter, heroP?.scoreBefore, heroP?.folded, heroP?.triggeredForfeit, heroP?.scoreBeforeForfeit),
       heroScore: heroP?.scoreAfter ?? 0,
       forfeits: forfeitsThisRound,
       participants: settled.participants.map((p) => ({
@@ -580,7 +594,19 @@ export default function BotsMode() {
         isDealer: p.isDealer,
         folded: Boolean(p.folded),
         totalsText: p.folded ? 'Folded' : formatTotals(p.hands, g.level, roundVariant),
+        handTotals: p.folded
+          ? []
+          : (p.hands || []).map((h) => {
+              const ev = evaluateHand(h.cards, h.isSplit, g.level, roundVariant);
+              return {
+                total: ev.total,
+                isBust: Boolean(ev.isBust),
+                isBlackjack: Boolean(ev.isBlackjack),
+                mult: h.isTripled ? 3 : (h.isDoubled || h.isFreeDoubled) ? 2 : 1,
+              };
+            }),
         scoreBefore: p.scoreBefore,
+        scoreBeforeForfeit: p.scoreBeforeForfeit,
         scoreAfter: p.scoreAfter,
         deltaText: p.scoreDeltaText,
         triggeredForfeit: p.triggeredForfeit,
@@ -1046,6 +1072,9 @@ export default function BotsMode() {
           } else if (key === ' ' || key === 'n') {
             e.preventDefault();
             handlePress(false);
+          } else if (key === 'f' && heroFoldCheck.ok) {
+            e.preventDefault();
+            handleFold();
           }
           return;
         }
@@ -1974,6 +2003,7 @@ export default function BotsMode() {
                                       fourColor={fourColor}
                                       delay={cIdx * 60}
                                       label={showSlotLabel}
+                                      hiddenFromTable={Boolean(p.isHero && effectiveFaceUp && !c.faceUp && round?.phase !== 'round_over')}
                                     />
                                   );
                                 })}
@@ -2032,7 +2062,7 @@ export default function BotsMode() {
                                 {p.folded ? 'Folded' : formatTotals(p.hands, game.level, activeVariant)}
                               </div>
                               <div className="text-amber-300 font-semibold tabular-nums truncate" title={p.scoreDeltaText}>
-                                {shortenResult(p.scoreDeltaText, p.scoreAfter, p.scoreBefore, p.folded, p.triggeredForfeit, game.level)}
+                                {shortenResult(p.scoreDeltaText, p.scoreAfter, p.scoreBefore, p.folded, p.triggeredForfeit, p.scoreBeforeForfeit)}
                               </div>
                             </div>
                           ) : (
@@ -2114,7 +2144,7 @@ export default function BotsMode() {
                         <div className="text-sm font-bold text-amber-300">
                           Round {round.roundNumber} Complete ·{' '}
                           {heroParticipant
-                            ? `You: ${shortenResult(heroParticipant?.scoreDeltaText, heroParticipant?.scoreAfter, heroParticipant?.scoreBefore, heroParticipant?.folded, heroParticipant?.triggeredForfeit, game.level)}`
+                            ? `You: ${shortenResult(heroParticipant?.scoreDeltaText, heroParticipant?.scoreAfter, heroParticipant?.scoreBefore, heroParticipant?.folded, heroParticipant?.triggeredForfeit, heroParticipant?.scoreBeforeForfeit)}`
                             : 'Eliminated (Spectating)'}
                         </div>
                         {triggeredForfeitsNow.length > 0 && (
@@ -2149,7 +2179,19 @@ export default function BotsMode() {
                                 isDealer: p.isDealer,
                                 folded: Boolean(p.folded),
                                 totalsText: p.folded ? 'Folded' : formatTotals(p.hands, game.level, activeVariant),
+                                handTotals: p.folded
+                                  ? []
+                                  : (p.hands || []).map((h) => {
+                                      const ev = evaluateHand(h.cards, h.isSplit, game.level, activeVariant);
+                                      return {
+                                        total: ev.total,
+                                        isBust: Boolean(ev.isBust),
+                                        isBlackjack: Boolean(ev.isBlackjack),
+                                        mult: h.isTripled ? 3 : (h.isDoubled || h.isFreeDoubled) ? 2 : 1,
+                                      };
+                                    }),
                                 scoreBefore: p.scoreBefore,
+                                scoreBeforeForfeit: p.scoreBeforeForfeit,
                                 scoreAfter: p.scoreAfter,
                                 deltaText: p.scoreDeltaText,
                                 triggeredForfeit: p.triggeredForfeit,
@@ -2175,16 +2217,16 @@ export default function BotsMode() {
                   ) : isHeroJunkTurn && isHeroPressStep ? (
                     <div className="space-y-2">
                       <div className="text-center text-xs text-fuchsia-200 font-semibold">
-                        Press Choice ({heroParticipant?.isDealer ? 'D / Dealer · 1st card peeked' : '1st card peeked'}): Declare Press [P] to double Relative (+/-) modifiers before seeing Card{isT31 ? 's 2–3' : ' 2'} &amp; Junk, or No Press [Space].
+                        Press Choice ({heroParticipant?.isDealer ? 'D / Dealer · 1st card peeked' : '1st card peeked'}): Declare Press [P] to double Relative (+/-) modifiers before seeing Card{isT31 ? 's 2–3' : ' 2'} &amp; Junk, No Press [Space]{!heroParticipant?.isDealer ? ', or Fold [F]' : ''}.
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           data-action="press"
                           disabled={!heroPressCheck.ok}
                           title={heroPressCheck.ok ? 'Double all Relative (+/-) score modifiers this round' : heroPressCheck.reason}
                           onClick={() => handlePress(true)}
-                          className="flex-1 py-3 rounded-xl bg-fuchsia-700/90 hover:bg-fuchsia-600 disabled:opacity-35 disabled:cursor-not-allowed border border-fuchsia-500/50 text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-w-[110px] py-3 rounded-xl bg-fuchsia-700/90 hover:bg-fuchsia-600 disabled:opacity-35 disabled:cursor-not-allowed border border-fuchsia-500/50 text-white font-bold text-sm cursor-pointer whitespace-nowrap"
                         >
                           Press [P]
                         </button>
@@ -2192,11 +2234,28 @@ export default function BotsMode() {
                           type="button"
                           data-action="no-press"
                           onClick={() => handlePress(false)}
-                          className="flex-1 py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-slate-100 font-bold text-sm cursor-pointer whitespace-nowrap"
+                          className="flex-1 min-w-[120px] py-3 rounded-xl bg-[#222834] hover:bg-[#2d3545] border border-slate-700/60 text-slate-100 font-bold text-sm cursor-pointer whitespace-nowrap"
                         >
                           No Press [Space]
                         </button>
+                        {!heroParticipant?.isDealer && (
+                          <button
+                            type="button"
+                            data-action="fold"
+                            disabled={!heroFoldCheck.ok}
+                            title={heroFoldCheck.ok ? 'Fold (0 score change, makes you Junk-Blind next round)' : heroFoldCheck.reason}
+                            onClick={handleFold}
+                            className="flex-1 min-w-[95px] py-3 rounded-xl bg-rose-700/90 hover:bg-rose-600 disabled:opacity-40 disabled:cursor-not-allowed border border-rose-500/40 text-white font-bold text-sm cursor-pointer whitespace-nowrap"
+                          >
+                            Fold [F]
+                          </button>
+                        )}
                       </div>
+                      {!heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
+                        <div className="text-center text-[11px] text-slate-400">
+                          Fold disabled: {heroFoldCheck.reason}
+                        </div>
+                      )}
                     </div>
                   ) : isHeroJunkTurn && heroHasBlackjack && !heroWaitingForUpcard ? (
                     <div className="text-center text-xs text-slate-300 font-semibold py-4">
@@ -2324,6 +2383,11 @@ export default function BotsMode() {
                             </button>
                           )}
                         </div>
+                        {!heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
+                          <div className="text-center text-[11px] text-slate-400">
+                            Fold disabled: {heroFoldCheck.reason}
+                          </div>
+                        )}
                       </div>
                     ) : round.level >= 2 ? (() => {
                       const blind = Boolean(heroParticipant?.isJunkBlind);
@@ -2405,6 +2469,11 @@ export default function BotsMode() {
                               </button>
                             )}
                           </div>
+                          {!heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
+                            <div className="text-center text-[11px] text-slate-400">
+                              Fold disabled: {heroFoldCheck.reason}
+                            </div>
+                          )}
                         </div>
                       );
                     })() : (
@@ -2462,6 +2531,11 @@ export default function BotsMode() {
                             </button>
                           )}
                         </div>
+                        {!heroParticipant?.isDealer && !heroFoldCheck.ok && heroFoldCheck.reason && (
+                          <div className="text-center text-[11px] text-slate-400">
+                            Fold disabled: {heroFoldCheck.reason}
+                          </div>
+                        )}
                       </div>
                     )
                   ) : isHeroPlayTurn && heroActiveHandIsBlackjack ? (
@@ -2691,19 +2765,7 @@ export default function BotsMode() {
                       {/* Front view: only change in score and new score */}
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-2.5 bg-[#121620]">
                         {(rh.participants || []).map((p, idx) => {
-                          const net = (p.scoreAfter ?? 0) - (p.scoreBefore ?? 0);
-                          const changeText = p.folded
-                            ? '0 (Fold)'
-                            : net > 0
-                              ? `+${net}`
-                              : `${net}`;
-                          const changeColor = p.folded
-                            ? 'text-slate-400'
-                            : net < 0
-                              ? 'text-emerald-400'
-                              : net > 0
-                                ? 'text-rose-300'
-                                : 'text-slate-300';
+                          const { text: changeText, colorClass: changeColor } = formatParticipantNetSummary(p, rh);
                           return (
                             <div key={idx} className="rounded bg-[#0d1016] px-2.5 py-1.5 flex items-center justify-between gap-2 border border-slate-800/60">
                               <span className="truncate text-slate-300 font-medium">
@@ -2779,7 +2841,7 @@ export default function BotsMode() {
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 text-xs text-emerald-100 space-y-1 leading-relaxed">
                 <div className="font-bold text-emerald-300 uppercase tracking-wider text-[10px]">Torture 31 Overrides</div>
                 <p><strong>Target 31 &amp; 3-Card Deal:</strong> Bust above 31. Start with 3 cards (Level 0 Dealer: 2 up, 1 down). <strong>Blackjack (A-10-10)</strong> is an <strong>Ace + any two 10-value cards (10, J, Q, or K)</strong>; any other 31 (such as A-A-9 or 4+-card 31) is a regular 31 and <strong>loses to a Blackjack</strong>.</p>
-                <p><strong>S27 Dealer &amp; Splits:</strong> Dealer plays S27 in Levels 0–1. Standard Split allows <strong>any pair to split into two 3-card hands</strong> (Hand 1 keeps paired card #1 + 3rd card + 1 new card; Hand 2 keeps paired card #2 + 2 new cards), or <strong>3 equal-value cards to split into three 3-card hands</strong> (all initial base cards stay face down in Levels 1–3, with 2 face-up cards per hand). Winning both split hands scores <strong>Split Sweep (=-3)</strong>; winning all 3 hands scores <strong>Triple Split Sweep (=-4, Breakthrough)</strong>. Levels 2–3 feature <strong>Double Down (D)</strong> (+1 card; Win -2, Loss/Bust shielded at +1; allowed after 0 or 1 hit), <strong>Triple Down (T)</strong> (+2 cards; Win -3, Loss/Bust shielded at +2; 0 hits only; 6&times; win / 4&times; loss with Press), and mandatory <strong>Sextuple Splits</strong> (2 three-of-a-kinds or 3 pairs into 6 hands).</p>
+                <p><strong>S27 Dealer &amp; Splits:</strong> Dealer plays S27 in Levels 0–1. Standard Split allows <strong>any pair to split into two 3-card hands</strong> (Hand 1 keeps paired card #1 + 3rd card + 1 new card; Hand 2 keeps paired card #2 + 2 new cards), or <strong>3 equal-value cards to split into three 3-card hands</strong>. On any split or Overbook, <strong>Pair Splits only show the pair</strong> while <strong>3-of-a-Kind, Sextuple Splits, and Overbook show the full hand</strong>; the <strong>2nd and 3rd cards in each split hand are dealt face down</strong>, and <strong>all hits are face up</strong>. Winning both split hands scores <strong>Split Sweep (=-3)</strong>; winning all 3 hands scores <strong>Triple Split Sweep (=-4, Breakthrough)</strong>. Levels 2–3 feature <strong>Double Down (D)</strong> (+1 card; Win -2, Loss/Bust shielded at +1; allowed after 0 or 1 hit), <strong>Triple Down (T)</strong> (+2 cards; Win -3, Loss/Bust shielded at +2; 0 hits only; 6&times; win / 4&times; loss with Press), and mandatory <strong>Sextuple Splits</strong> (2 three-of-a-kinds or 3 pairs into 6 hands).</p>
                 <p><strong>Junk &amp; Play Shortcuts:</strong> Swap with <strong>1–3</strong> in L1 (<strong>Space</strong>/<strong>D</strong> Pass, <strong>F</strong> Fold). In L2–3, 1-card seats first press <strong>1/2</strong> to inspect Junk A/B, then <strong>1–3</strong> = A&harr;1–3, <strong>4–6</strong> = B&harr;1–3, <strong>Switch Both [B]</strong> &rarr; <strong>1</strong> (1&amp;2), <strong>2</strong> (1&amp;3), or <strong>3</strong> (2&amp;3), <strong>Space</strong> Pass, <strong>F</strong> Fold; Upcard uses <strong>1–3</strong>. Standard Blackjack scoring applies (<strong>=-1</strong> in L0, <strong>=-2</strong> in L1, <strong>Sole BJ -3 / BJ -2 / Two+ BJs =-4</strong> in L2–3).</p>
               </div>
             )}
@@ -2793,33 +2855,33 @@ export default function BotsMode() {
             )}
             {game.level === 0 ? (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                <p><strong>Goal &amp; Deck:</strong> Keep your score as low as possible competing head-to-head against the <strong>{isT31 ? 'S27' : 'S17'} Dealer</strong> ({isT31 ? 'hits 26 or lower, stands on Soft 27+' : 'hits 16 or lower, stands on all 17s including Soft 17'}). A fresh 52-card deck shuffles every round.</p>
-                <p><strong>Scoring:</strong> {isT31 ? 'Blackjack (A-10-10, beats any other 31)' : 'Blackjack (beats non-BJ 21)'} sets score to <strong>-1</strong>, Push sets score to <strong>0</strong>, Loss adds <strong>+1</strong>, Bust adds <strong>+1</strong>.</p>
+                <p><strong>Goal &amp; Deck:</strong> Keep your score as low as possible while playing face-up hands alongside the <strong>{isT31 ? 'S27' : 'S17'} Dealer</strong> ({isT31 ? 'hits 26 or lower, stands on Soft 27+' : 'hits 16 or lower, stands on all 17s including Soft 17'}). A fresh 52-card deck shuffles every round.</p>
+                <p><strong>Scoring:</strong> {isT31 ? 'Blackjack (A-10-10, beats any other 31)' : 'Blackjack (beats non-BJ 21)'} sets score to <strong>-1</strong> (unless tying the Dealer), <strong>Loss (+1)</strong> hits whoever holds the sole or tied <strong>lowest non-busted hand out of everyone (including the Dealer)</strong> when another surviving hand is higher, <strong>Bust</strong> adds <strong>+1</strong>, and all other surviving hands reset to <strong>0</strong>.</p>
                 <p><strong>Shortcuts:</strong> <strong>H</strong> to Hit, <strong>S</strong> to Stand.</p>
               </div>
             ) : game.level === 1 ? (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
                 <p><strong>Fresh Deck &amp; Junk Chain:</strong> Reshuffles a fresh 52-card deck every round (within-round reads only). On your Junk turn, view your cards and the Junk Card (unless Junk-Blind), then swap (<strong>[1]–[{isT31 ? '3' : '2'}]</strong>), Pass (<strong>Space</strong>/<strong>D</strong>), or Fold (<strong>F</strong>).</p>
-                <p><strong>Fold &amp; Junk-Blind:</strong> Folding exits at <strong>0 change</strong> (bypasses scoring), leaves the Junk Card unchanged, and never reveals your cards. Folding makes you <strong>Junk-Blind</strong> next round (no inspecting Junk Cards for 1 turn). You cannot fold with a negative score, as Dealer, or as the last active player.</p>
-                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), or Split {isT31 ? 'any pair or 3 equal-value cards' : 'equal-value pairs'} (<strong>P</strong>). All initial split base cards stay hidden and busting a split only reveals that busted split hand. Winning both split hands awards <strong>Split Sweep (=-3)</strong>. Natural Blackjacks skip Junk Chain and play automatically. Dealer plays <strong>{isT31 ? 'S27' : 'S17'}</strong>.</p>
-                <p><strong>Scoring (= first, then +/-):</strong> Blackjack <strong>=-2</strong>, Split Sweep <strong>=-3</strong>, Win (sole or tied highest non-busted hand) <strong>=-1 per win</strong>, Push <strong>=0</strong>, Loss (sole or <strong>tied lowest</strong> non-busted hand, when below highest) <strong>+1</strong>, Bust <strong>+1</strong>.</p>
+                <p><strong>Fold &amp; Junk-Blind:</strong> Folding exits at <strong>0 change</strong> (bypasses scoring), leaves the Junk Card unchanged, and never reveals your cards. Folding makes you <strong>Junk-Blind</strong> for your next non-Dealer Junk turn (if you become Dealer next, Junk-Blind carries past your Dealer turn). You cannot fold with a negative score, as Dealer, or as the last active player.</p>
+                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), or Split {isT31 ? 'any pair or 3 equal-value cards' : 'equal-value pairs'} (<strong>P</strong>). {isT31 ? 'Splitting shows your pair (or full hand for 3-of-a-kind), deals the 2nd and 3rd cards of each split face down, and deals all hits face up.' : 'When splitting, you must show all your cards face up; the 2nd card completing each split is face down, the 1st hit on each split is face down, and additional hits are face up.'} Busting a split only reveals that busted split hand. Winning both split hands awards <strong>Split Sweep (=-3)</strong>. Natural Blackjacks skip Junk Chain and play automatically. Dealer plays <strong>{isT31 ? 'S27' : 'S17'}</strong>.</p>
+                <p><strong>Scoring (= first, then +/-):</strong> Blackjack <strong>=-2</strong>, Split Sweep <strong>=-3</strong>, Win (sole or tied highest non-busted hand) <strong>=-1 per win</strong>, Push <strong>=0</strong>, Loss (below highest and &le; every other participant&apos;s non-busted hands; your own lower split hand never shields another) <strong>+1</strong>, Bust <strong>+1</strong>.</p>
                 <p><strong>Standings &amp; Forfeits:</strong> Ranked by lowest <strong>Current Score + FP</strong> sum (lower FP breaks ties). Crossing LFS arms a forfeit; returning to &le;0 triggers the highest forfeit tier crossed during that stretch and adds its FP (Tier 1 = 1 FP, Tier 2 = 2 FP, Tier 3 = 3 FP, added cumulatively).</p>
               </div>
             ) : game.level === 2 ? (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
-                <p><strong>Fresh Deck &amp; Fold / Junk-Blind:</strong> Reshuffles a fresh 52-card deck every round. On your Junk turn, after viewing your cards and Junk Card (unless Junk-Blind), you may Fold (<strong>F</strong>) for 0 change, keeping your cards hidden and passing Junk unchanged. Folding makes you <strong>Junk-Blind</strong> next round (never applies to Dealer).</p>
+                <p><strong>Fresh Deck &amp; Fold / Junk-Blind:</strong> Reshuffles a fresh 52-card deck every round. On your Junk turn, after viewing your cards and Junk Card (unless Junk-Blind), you may Fold (<strong>F</strong>) for 0 change, keeping your cards hidden and passing Junk unchanged. Folding makes you <strong>Junk-Blind</strong> for your next non-Dealer Junk turn (if you are Dealer next, Junk-Blind carries through to your following non-Dealer turn).</p>
                 <p><strong>Positions &amp; Hand Exposure:</strong> Backward from Dealer (<strong>D / BTN</strong>): <strong>CO</strong> (2nd), <strong>HJ</strong> (3rd), <strong>LJ</strong> (4th), <strong>UTG</strong> (5th), <strong>-1 / -2 / -3</strong>. Only these positions expose 1 upcard (choosing Card 1–{isT31 ? '3' : '2'} after their Junk action): <strong>2–4 max:</strong> BTN; <strong>5–6 max:</strong> BTN, CO; <strong>7–8 max:</strong> BTN, CO, HJ. All other seats keep starting cards secret.</p>
                 <p><strong>Junk Chain Inspection:</strong> <strong>2–4 max:</strong> BTN sees both Junk Cards (2), others see 1; <strong>5–6 max:</strong> BTN &amp; CO see 2, others see 1; <strong>7–8 max:</strong> BTN, CO &amp; HJ see 2, others see 1. 1-card seats first press <strong>[1]</strong>/<strong>[2]</strong> to inspect A/B, then swap (<strong>{isT31 ? '[1–6]' : '[1–4]'}</strong>), <strong>Switch Both [B]</strong>, or <strong>Pass [Space]</strong>. Touch-Move: touching an uninspected card swaps blindly.</p>
-                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), Split (<strong>P</strong>), Double Down (<strong>D</strong>{isT31 ? ', 0 or 1 hit' : ''}){isT31 ? ', Triple Down (T, 0 hits only)' : ''}. Busting a split only reveals the split hand you busted on. Dealer has free play. {isT31 ? '2 three-of-a-kinds or 3 pairs triggers a mandatory 6-hand Sextuple Split' : '4 of a kind / 2 pairs triggers a mandatory 4-hand Quad Split'} vs Dealer.</p>
-                <p><strong>Scoring (Abs = then Rel +/-):</strong> Two+ Blackjacks <strong>=-4 (Breakthrough)</strong>, Triple Split Sweep <strong>=-4 (Breakthrough)</strong>, Split Sweep <strong>=-3</strong>, Sole BJ <strong>-3</strong>, BJ <strong>-2</strong>, Push +0, Win (<strong>-1 / {isT31 ? '2× -2, 3× -3' : '2× -2'} / Dealer -2</strong>), Loss/Bust (<strong>+1 / Double Loss &amp; Bust shielded at +1 / Triple Loss &amp; Bust shielded at +2 / vs Dealer +2</strong>).</p>
-                <p><strong>Negative Floor Limit (-3) &amp; HFS:</strong> -3 limits how negative scores can go unless lowered by a Breakthrough. Reaching HFS immediately triggers the Highest Forfeit, adds its tier FP cumulatively, and resets score to 0. Ranked by lowest <strong>FP</strong> first, then <strong>Score</strong>.</p>
+                <p><strong>Play &amp; Splits:</strong> Hit (<strong>H</strong>), Stand (<strong>S</strong>), Split (<strong>P</strong>), Double Down (<strong>D</strong>{isT31 ? ', 0 or 1 hit' : ''}){isT31 ? ', Triple Down (T, 0 hits only)' : ''}. {isT31 ? 'On splits/Sextuple Splits, show the pair (Pair Split) or full hand (3-of-a-kind / Sextuple); 2nd and 3rd cards are face down and all hits are face up.' : 'On Split or Quad Split, show all your cards face up, deal the 2nd card face down, deal the 1st hit face down, and deal additional hits face up.'} Busting a split only reveals the split hand you busted on. Dealer has free play. {isT31 ? '2 three-of-a-kinds or 3 pairs triggers a mandatory 6-hand Sextuple Split' : '4 of a kind / 2 pairs triggers a mandatory 4-hand Quad Split'} vs Dealer. If the 4th card (6th in T31) busts a single hand but qualifies for Quad/Sextuple Split, <strong>Split Save</strong> triggers to cancel the bust penalty and split (hitting on an already-split hand cannot quad split). Cards are dealt in a horizontal line; evading a mandatory split incurs +1 bust, +2 penalty, and instant Junk-Blind.</p>
+                <p><strong>Scoring (Abs = then Rel +/-):</strong> Two+ Blackjacks <strong>=-4 (Breakthrough)</strong>, Triple Split Sweep <strong>=-4 (Breakthrough)</strong>, Split Sweep <strong>=-3</strong>, Sole BJ <strong>-3</strong>, BJ <strong>-2</strong>, Push +0, Win (<strong>-1 / {isT31 ? '2× -2, 3× -3' : '2× -2'} / Dealer No-BJ -2</strong>), Loss (below highest &amp; &le; every other participant&apos;s live hands; own split hands never shield each other) / Bust (<strong>+1 / Double Loss &amp; Bust shielded at +1 / Triple Loss &amp; Bust shielded at +2 / Lose No-BJ Dealer +2, even if Players busted</strong>).</p>
+                <p><strong>Negative Floor Limit (-3) &amp; HFS:</strong> -3 limits how negative scores can go unless lowered by a Breakthrough. Reaching HFS immediately triggers the Highest Forfeit, adds its tier FP cumulatively, and resets your score to 0. Ranked by lowest <strong>FP</strong> first, then <strong>Score</strong>.</p>
               </div>
             ) : (
               <div className="text-xs text-slate-300 space-y-2 leading-relaxed">
                 <p><strong>Level 3 — Presses, Overbooking &amp; Table Curses:</strong> Retains all Level 2 rules (2-Card Junk Chain, Positional Exposure, {isT31 ? 'Sextuple' : 'Quad'} Splits, Split Sweep, Negative Floor -3, Breakthroughs, HFS) plus three new layers.</p>
                 <p><strong>The Table Curse:</strong> Flipped before dealing (shuffled back in). <strong>♠ Spades:</strong> Rank Penalty (+1 per matching rank held). <strong>♥ Hearts:</strong> Rank Bonus (-1 per matching rank held). <strong>♦ Diamonds:</strong> Suit Penalty (+1 per ♦ held). <strong>♣ Clubs:</strong> Pushing costs +1 instead of +0.</p>
-                <p><strong>The Press ([P]):</strong> Turn order goes seat-by-seat (<strong>Press &rarr; Junk Chain</strong>). On your turn, peek Card 1 and declare <strong>Press [P]</strong> or <strong>No Press [Space]</strong> before seeing the rest of your hand or entering Junk Chain (Dealer <strong>D</strong> acts last). Doubles all Relative (+/-) modifiers (blocked at &le;-3, voided if you Fold; Absolute =, Overbook +1, and Curses are not doubled; Double Loss/Bust doubles from shielded +1 to +2; Triple Loss/Bust doubles from shielded +2 to +4).</p>
-                <p><strong>Overbooking (Overbook [P]):</strong> Non-Dealer Players can split {isT31 ? 'starting hands without matching cards' : 'unequal-value cards'} via <strong>Overbook (P)</strong> for a <strong>+1</strong> penalty ({isT31 ? 'matching pairs or 3 equal-value cards' : 'equal-value cards'}, including different 10s, use free <strong>Split (P)</strong>). Cannot manually resplit; only a forced {isT31 ? 'Sextuple' : 'Quad'} Split triggers past {isT31 ? '3' : '2'} hands. Overbook hands cannot claim Two Blackjacks (=-4) or Split Sweep (=-3).</p>
+                <p><strong>The Press ([P]):</strong> Turn order goes seat-by-seat (<strong>Press &rarr; Junk Chain</strong>). On your turn, peek Card 1 and declare <strong>Press [P]</strong>, <strong>No Press [Space]</strong>, or <strong>Fold [F]</strong> (if eligible) before seeing the rest of your hand or entering Junk Chain (Dealer <strong>D</strong> acts last). Doubles all Relative (+/-) modifiers (blocked at any negative score &lt; 0; Absolute =, Overbook +1, and Curses are not doubled; Double Loss/Bust doubles from shielded +1 to +2; Triple Loss/Bust doubles from shielded +2 to +4).</p>
+                <p><strong>Overbooking (Overbook [P]):</strong> Non-Dealer Players can split {isT31 ? 'starting hands without matching cards' : 'unequal-value cards'} via <strong>Overbook (P)</strong> for a <strong>+1</strong> penalty ({isT31 ? 'matching pairs or 3 equal-value cards' : 'equal-value cards'}, including different 10s, use free <strong>Split (P)</strong>). {isT31 ? 'Show your full hand face up; 2nd and 3rd cards in each hand are face down and all hits are face up.' : 'You must show all your cards face up; the 2nd card is face down, 1st hit is face down, and additional hits are face up.'} Cannot manually resplit; only a forced {isT31 ? 'Sextuple' : 'Quad'} Split triggers past {isT31 ? '3' : '2'} hands. Overbook hands cannot claim Two Blackjacks (=-4) or Split Sweep (=-3). Split Save applies if a 4th card (6th in T31) busts a single hand but qualifies for Quad/Sextuple Split.</p>
                 <div className="overflow-x-auto rounded-lg border border-slate-800">
                   <table className="w-full text-[11px] text-left">
                     <thead className="bg-[#19202b] text-slate-300">
@@ -2829,13 +2891,13 @@ export default function BotsMode() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/70">
-                      <tr><td className="py-1 px-2">Fold</td><td className="py-1 px-2 font-semibold text-slate-200">0 (bypasses scoring; voids Press)</td></tr>
+                      <tr><td className="py-1 px-2">Fold</td><td className="py-1 px-2 font-semibold text-slate-200">0 (bypasses scoring)</td></tr>
                       <tr><td className="py-1 px-2">Absolute (=)</td><td className="py-1 px-2 font-semibold text-amber-300">{isT31 ? 'Sextuple Split (=L-W / -5 / -7 / -8 / Freefall), Two+ BJs / Triple Split Sweep (=-4 Breakthrough), Split Sweep (=-3, non-Overbook)' : 'Quad Split (=L-W / -5 / -7 / -8 / Freefall), Two BJs (=-4 Breakthrough), Split Sweep (=-3, non-Overbook)'}</td></tr>
                       <tr><td className="py-1 px-2">Relative (+/-)</td><td className="py-1 px-2 font-semibold text-emerald-300">{isT31 ? 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2, 3× -3), Push +0, Loss/Bust +1 (2× Double shielded +1, 3× Triple shielded +2), vs No-BJ D +2' : 'Sole BJ -3, BJ -2, Dealer No-BJ Win -2, Win -1 (2× -2), Push +0, Loss/Bust +1 (2× Double shielded +1), vs No-BJ D +2'}</td></tr>
-                      <tr><td className="py-1 px-2">Press</td><td className="py-1 px-2 font-semibold text-fuchsia-300">2× Relative (+/-) only (blocked at &le;-3; Double Loss/Bust &rarr; +2, Triple Loss/Bust &rarr; +4)</td></tr>
+                      <tr><td className="py-1 px-2">Press</td><td className="py-1 px-2 font-semibold text-fuchsia-300">2× Relative (+/-) only (blocked at &lt; 0; Double Loss/Bust &rarr; +2, Triple Loss/Bust &rarr; +4)</td></tr>
                       <tr><td className="py-1 px-2">Overbook</td><td className="py-1 px-2 font-semibold text-amber-300">+1 penalty (non-Dealer; ineligible for =-4 or =-3 sweeps)</td></tr>
                       <tr><td className="py-1 px-2">Table Curse</td><td className="py-1 px-2 font-semibold text-purple-300">♠ +1/rank, ♥ -1/rank, ♦ +1/♦, ♣ Push +1</td></tr>
-                      <tr><td className="py-1 px-2">Floor &amp; FP</td><td className="py-1 px-2 font-semibold text-cyan-300">Clamp -3 / Temp Floor; HFS =0 &amp; cumulative FP</td></tr>
+                      <tr><td className="py-1 px-2">Floor &amp; FP</td><td className="py-1 px-2 font-semibold text-cyan-300">Clamp -3 / Temp Floor; HFS resets score to 0 &amp; cumulative FP</td></tr>
                     </tbody>
                   </table>
                 </div>

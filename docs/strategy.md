@@ -13,29 +13,34 @@ Because lower scores win in Torture Blackjack—and because every level alters h
 
 ---
 
-## 1. Level 0 — Head-to-Head Survival Strategy (`S17`)
+## 1. Level 0 — Lowest-Non-Busted Survival Strategy (`S17`)
 
 ### 1.1 The Survival Objective Function
 
-In Level 0, Players compete strictly against the Dealer, who hits `<= 16` and stands on all `17+` (**S17**). Outside of a Natural 2-card Blackjack (`=-1` vs. Dealer non-BJ, or `=0` if the Dealer also holds Blackjack), **Beating the Dealer**, **Tying the Dealer**, and **Dealer Busting** all produce the exact same **`=0` reset**, while Losing and Busting both cost **`+1`**:
+In Level 0, all non-busted hands at the table—**both non-Dealer Players and the Dealer**—are compared together at showdown under **S17** (Dealer hits `<= 16`, stands on all `17+`). A `Loss (+1)` hits whoever holds the sole or tied **lowest non-busted hand out of everyone at the table** (provided at least one surviving hand is strictly higher). Outside of a Natural 2-card Blackjack (`=-1` vs. Dealer non-BJ, or `=0` if the Dealer also holds Blackjack):
+
+- **Beating everyone**, **tying for highest**, **finishing in the middle**, and **Dealer busting** (when you are not the lowest surviving player) all produce the exact same **`=0` reset**.
+- **Lowest non-busted hand** and **Busting** both cost **`+1`**.
 
 ```text
-E[Δ | no Natural BJ] = 0 · P(Survive) + 1 · P(Lose or Bust) = 1 − P(Survive)
+E[Δ | no Natural BJ] = 0 · P(Survive / Push) + 1 · P(Lowest or Bust) = 1 − P(Survive)
 ```
 
-Because a tie awards the identical `=0` reset as an outright win, optimal Level 0 strategy **maximizes total survival probability** `P(Total ≥ Dealer or Dealer busts)`—shifting several classic casino stand/hit borders.
+In **Heads-Up (`2-max`)**, the lowest non-busted hand among everyone is mathematically identical to losing head-to-head to the Dealer. Thus, Heads-Up Level 0 survival DP strictly **maximizes total survival probability** `P(Total ≥ Dealer or Dealer busts)`.
+
+In **Multi-Player (`3–8 max`)**, all Player hands are dealt face up. If an earlier seated player stands on a lower non-busted total (e.g., Seat 1 stood on `14` or `15`), a later player holding `16` or `Soft 17` already sits strictly above a frozen survivor (`frozenMinNonBust < ev.total`). In that spot, **Standing guarantees at least `Push (=0)` with `0%` bust risk**, completely eliminating the need to hit.
 
 ### 1.2 Exact `S17` Survival Play & Mathematical Edges
 
-Every round begins from a fresh 52-card shuffle (`16` ten-value cards = `30.8%` ten density, `4` of each rank `2–9` and `A`).
+Every round begins from a fresh 52-card shuffle (`16` ten-value cards = `30.8%` ten density, `4` of each rank `2–9` and `A`). In Heads-Up (or when no earlier player sits below your total):
 
 | Player Hand | Optimal Action | Mathematical Proof & Survival Edge vs. Alternative |
 | :--- | :--- | :--- |
 | **Hard `12`** | **Hit vs. ALL (`2–A`)** | Even vs. Dealer `4–6`, hitting beats standing by `+2.2%` (`4`), `+0.9%` (`5`), and `+1.4%` (`6`). Only a `10` (`16/52 = 30.8%`) busts; `69.2%` of draws turn `12` into `13–21` or keep hitting options alive. |
 | **Hard `13`** | **Stand vs. `4–6` \| Hit vs. `2–3, 7–A`** | Standing vs. `4–6` wins by `+0.8%` to `+2.3%` (Dealer bust rate `39.7%–42.1%`). Against `2` (`+1.7%`) and `3` (`+0.5%`), hitting wins because the Dealer makes `17–21` cleanly too often (`~64.6%` / `62.4%`). |
-| **Hard `14–16`** | **Stand vs. `2–6` \| Hit vs. `7–A`** | Against `2–6`, standing relies on the Dealer's `35.3%–42.1%` bust zone vs. risking `53.8%–61.5%` immediate player bust. Against `7–A`, Loss and Bust both cost `+1`, so hitting for `17–21` dominates. |
+| **Hard `14–16`** | **Stand vs. `2–6` \| Hit vs. `7–A`** | Against `2–6`, standing relies on the Dealer's `35.3%–42.1%` bust zone vs. risking `53.8%–61.5%` immediate player bust. Against `7–A`, Loss and Bust both cost `+1`, so hitting for `17–21` dominates *(unless an earlier player stood below you)*. |
 | **Hard `17+`** | **Always Stand** | Hitting `17` busts `36/52 = 69.2%` of the time. Tying Dealer `17` awards the full `=0` reset (`P(Survive vs. 7) ≈ 63%`). |
-| **Soft `17`** | **Stand vs. `7` \| Hit vs. `2–6, 8–A`** | Against `7`, the Dealer lands on `17` `~37%` of the time and busts `~26%` (`~63%` total survival standing vs. `~61%` hitting)—giving Standing vs. `7` a `+2.0%` survival edge. |
+| **Soft `17`** | **Stand vs. `7` \| Hit vs. `2–6, 8–A`** | Against `7`, the Dealer lands on `17` `~37%` of the time and busts `~26%` (`~63%` total survival standing vs. `~61%` hitting)—giving Standing vs. `7` a `+2.0%` survival edge. *(Stand vs. ALL if an earlier player stood on `<= 16`!)* |
 | **Soft `18`** | **Stand vs. `2–8` and `A` \| Hit vs. `9, 10`** | Since ties reset to `=0`, Soft `18` survives Dealer `17–18` cleanly: Standing beats hitting vs. `A` by `+1.6%`. Hit only vs. `9` (`+3.8%`) and `10` (`+1.3%`). |
 | **Soft `19+`** | **Always Stand** | High outright win/tie survival against every Dealer upcard. |
 
@@ -96,6 +101,8 @@ Splitting divides one `=0` / `+1` hand into **two independent outcomes**—creat
 - **At `S <= −2`:** Never split any pair (any single `Push =0` or split `−1 + 1 = 0` destroys your `−2` lead).
 - **At `S = 0` to `+2`:** Split `A-A` only (`=-2` BJ equity).
 - **At `S >= +3`:** Split every pair except `10-10` (`2-2..9-9` and `A-A`).
+- **Split Visibility & Anti-Cheating Protocol:** Whenever you **Split** (or Quad Split / Overbook), you must **show all initial cards face up** so the table verifies the valid pair or paid penalty. The **2nd card** completing each split hand is dealt **face down**; the **1st hit** on each split hand is dealt **face down**; and **each additional hit** (2nd hit+) is dealt **face up**. Busting reveals **only that specific split hand**, keeping your other hand(s) concealed.
+- **Split Loss Rule (No Self-Shielding):** A hand only takes `Loss (+1)` if it is strictly below the table high and **`<= every other participant's non-busted hands`**. When splitting, **your own weaker split hand never shields your other split hand**—if your better split hand is worse than or equal to all opponents' hands, it takes `Loss (+1)` regardless of your lower hand.
 
 ### 2.4 Fold (`0`), `Junk-Blind` Cost, and Junk Chain Play
 
@@ -103,6 +110,7 @@ Splitting divides one `=0` / `+1` hand into **two independent outcomes**—creat
   - At `S = 0` with an unrescuable `14–16` stiff: **Fold (`0`)** (`0.00` vs. `+0.73` playing, still net positive after `Junk-Blind`).
   - At `S = +1` against visible strong tables (`19+` or `BJ`): **Fold (`0`)** (`+1.00` vs. `+1.37`).
   - At `S >= +2`: **Never Fold (`0`)**—freezing a `+4` score locks `+4.00` and surrenders your `~38%` shot at an immediate `=0` or `=−1` wipe (playing `+4` averages `+3.24` vs. `+4.00` folding—saving `0.76` points).
+- **Junk-Blind Dealer Carryover:** If you fold in the **Cutoff (`CO`)** and rotate into the **Dealer button (`BTN`)** in the next round, Junk-Blind does **not** consume your Dealer turn (since the Dealer inspects cards last); instead, it **carries past your Dealer turn** and enforces Junk-Blind on your subsequent non-Dealer turn.
 - **Junk Chain:** Hunt `=−2` Blackjacks, `19–21`, and `A-A`. Never pass an `A` clockwise unless your resulting hand becomes `19–21` or Blackjack.
 
 ---
@@ -111,7 +119,7 @@ Splitting divides one `=0` / `+1` hand into **two independent outcomes**—creat
 
 ### 3.1 How Relative Scoring Changes Every Edge
 
-In Levels 2–3, standard hands pay **`Win −1`**, **`Push +0`**, **`Loss +1`**, **`Bust +1`**, while **`Lose to No-BJ Dealer (+2)`** severely punishes finishing behind a non-busted table-high Dealer when no standard player busted. Final standings rank **cumulative `FP` strictly first**, with Score breaking ties only.
+In Levels 2–3, standard hands pay **`Win −1`**, **`Push +0`**, **`Loss +1`**, **`Bust +1`**, while **`Lose to No-BJ Dealer (+2)`** severely punishes finishing behind a non-busted table-high Dealer **even if one or more standard players busted**. Final standings rank **cumulative `FP` strictly first**, with Score breaking ties only.
 
 ### 3.2 Hard `17`, Hard `18`, and the `−3` Floor Clamp
 
@@ -137,6 +145,7 @@ With the addition of the **Split Sweep (`=-3`)** bonus for winning both hands of
 - **`A-A`:** Always split across all table sizes and scores.
 - **`9-9`:** Split across 3–8 player tables when non-negative (`S >= 0`), and in Heads-Up whenever `S >= 1` (relying on `Split Sweep =-3`).
 - **`8-8`:** Split in Heads-Up (`2-max`); keep and hit in 3–8 seat games. Keep `2-2` through `7-7` and never split `10-10` (`20`).
+- **Visibility:** Show both initial cards face up; 2nd card and 1st hit face down, 2nd+ hits face up. Your own split hands never shield each other against opponents.
 
 ### 3.4 Asymmetric Loss Shield on Doubles (`Win -2` / `Loss & Bust +1`)
 
@@ -151,27 +160,37 @@ Level 2 & 3 feature an **Asymmetric Loss Shield**: winning a double scores **`-2
 | **Hard `12–16`** | `+0.64` to `+0.71` | **`+0.28` to `+0.45`** | Taking hits strictly outperforms locking a 1-card stiff draw |
 
 **Rules:**
-- **Hard `10` and Hard `11`:** Always **Double Down** across all table sizes (including Free-Play Dealer when trailing `highestExact` and a player has already busted).
+- **Hard `10` and Hard `11`:** Always **Double Down** across all table sizes (including Free-Play Dealer when trailing `highestExact` and a player holds a Blackjack).
 - **Heads-Up (`2-max`, Unpressed):** Also Double **Hard `9`** and **Soft `17–19`** at safe score margins (`S <= 1`).
 - **Hard `12–16`:** Never double stiffs—multi-card hitting remains strictly superior.
 
 ### 3.5 Fold (`0`), `Junk-Blind`, Touch-Move, and Free-Play Dealer
 
 - **Fold (`0`) vs. `Junk-Blind`:** With no `=0` reset to bail out high scores, **Fold (`0`)** unrescuable `14–16` stiffs at `S >= 0` (and `12–13` at `S >= +1` vs. strong tables/armed forfeits) to keep `0` damage and protect `FP`. Avoid unnecessary folds on salvageable `12–13` at `S = 0` when already unpressed to preserve next round's Junk inspection.
-- **When `Junk-Blind`:** On `12–16`, **always swap your lowest card blindly** (`+0.25` vs. `+0.69` passing, saving `0.44` points); on `17+`, Pass blindly.
-- **2-Card Vision & Touch-Move:** Late seats (`BTN`, `CO`, and `HJ` in 7–8p) inspect both `A` and `B` and should actively evaluate `Switch Both` 2-card combos. Early 1-card seats stuck with `12–16` after inspecting one unhelpful Junk card gain equity by blind-swapping their worst hole card into the uninspected Junk slot (`Touch-Move`).
+- **When `Junk-Blind`:** On `12–16`, **always swap your lowest card blindly** (`+0.25` vs. `+0.69` passing, saving `0.44` points); on `17+`, Pass blindly. If you folded in `CO`, Junk-Blind carries past your Dealer turn into your next non-Dealer turn.
+- **2-Card Vision & Touch-Move:** Late seats (`BTN`, `CO`, and `HJ` in 7–8p) inspect both Junk Cards and should actively evaluate `Switch Both` 2-card combos. Early 1-card seats stuck with `12–16` after inspecting one unhelpful Junk card gain equity by blind-swapping their worst hole card into the uninspected Junk slot (`Touch-Move`).
 - **Free-Play Dealer (`BTN`) Table Read:**
   1. If all non-folded Players busted, **Stand immediately on any total** (`Dealer No-BJ Win = −2`).
-  2. When all Player totals are visible at the Dealer's turn (`highestExact`), **Stand immediately whenever `total >= highestExact`**—even below `17`—to guarantee `−2` (`Dealer No-BJ Win`) or `−1` (`Win`) with `0%` bust risk.
+  2. When all Player totals are visible at the Dealer's turn (`highestExact`), **Stand immediately whenever `total >= highestExact`**—even below `17`—to guarantee `−2` (`Dealer No-BJ Win`) or `−1` (`Win`) with `0%` bust risk. (This applies even if one or more standard players busted!).
   3. If trailing `highestExact` at a negative score with a strictly lower non-busted hand (`saferBottom`) and `>= 45%` bust risk, Standing preserves a `+0` Push over a `+1` bust.
+
+### 3.6 Mandatory Quad Splits & Split Save Mechanics
+
+- **Mandatory Quad Splits:** Holding 4 cards of the same rank or 2 pairs forces a Quad Split into 4 separate hands competing strictly against the Dealer (`True Sweep =-5`, `Apex =-7`, `God =-8`, `Freefall =max(LFS, prev + 3)`, or `=(L - W)`).
+- **Split Save:** If a Player hits and draws a 4th card (6th in Torture 31) that would bust their single hand but completes 4 of a kind or 2 pairs (e.g., drawing a 4th `7` for `28`, or hitting a pair of `6`s on `10-10` for `32`), the mandatory Quad Split acts as a **Split Save**, canceling the bust penalty and dividing the cards into 4 fresh hands.
+- **Hit Split Hand Restriction:** A Player who previously split and hits on one of their split hands twice **cannot** quad split that individual hand.
+- **Anti-Cheating & Dealing Layout:** Dealing cards in a strict horizontal line (with Double Down cards placed sideways, and Torture 31 Triple Down cards placed sideways vertically next to each other) enables all players to catch anyone evading a Quad Split by altering draw order. Quad Split Evasion incurs `+1 Bust` and `+2 Penalty` (`+3` total) plus instant `Junk-Blind`.
 
 ---
 
 ## 4. Level 3 — Press (`Card 1`), Overbooking (`+1`), and Table Curses
 
-### 4.1 Card-1 Press Expected Value (`2× Rel`)
+### 4.1 Card-1 Press Expected Value (`2× Rel`) & Direct Fold
 
-Because **Press** is declared after peeking only at Card 1 (before Card 2 or Junk Chain), its exact expectation integrates all possible 2-card deals, Junk upgrades, and `Fold (0)` exits (since Folding voids Press):
+Because **Press** is declared after peeking only at Card 1 (before Card 2 or Junk Chain), eligible Players may choose **Press**, **No Press**, or **Fold (`0`)** directly:
+- **Direct Fold (`0`) off Card 1:** If your score is `>= 0` and Card 1 is an unhelpful stiff under a penalizing table curse, you can declare **Fold (`0`)** immediately off Card 1 without risking further damage or seeing Card 2.
+- **Score Cap:** Pressing is **strictly banned at any negative score (`< 0`)** (not just at the `-3` floor), preventing players from running up extreme negative leads with zero risk.
+- **Press Doubling:** Doubles all **Relative (`+/-`)** modifiers only (Win `-1 → -2`, Double Win `-2 → -4`, Loss/Bust `+1 → +2`, Lose No-BJ Dealer `+2 → +4`). Does not double Absolute outcomes (`=-4`, `=-3`), Overbook `+1`, or Curses.
 
 | Card 1 Rank / Context | `E[Δ]` Press (`2×`) | `E[Δ]` No Press | Net Edge of Pressing | Optimal Decision |
 | :--- | :---: | :---: | :--- | :--- |
@@ -186,7 +205,7 @@ Because **Press** is declared after peeking only at Card 1 (before Card 2 or Jun
 | **`Card 1 = 10/J/Q/K` (`CO` / Dealer)** | `+0.07` / `+0.004` | **`+0.05`** / **`+0.000`** | `+0.02` / `+0.004` worse | **Decline** |
 | **`Card 1 = 2–9`** | `+0.25..+0.90` | **`+0.08..+0.45`** | `+0.17..+0.47` worse | **Decline** |
 
-**Rule of Thumb:** Press **strictly on uncursed `Card 1 = Ace`** (`!= ♠ Curse rank`, `!= A♦` under Diamonds). Stop pressing right below `HFS` (`S >= 3`, or `>= 4` in a 2-card Junk seat), where a `+2`/`+4` loss triggers immediate `HFS` + tier `FP`. If your Ace + Card 2 still bricks into an unrescuable stiff, `Fold (0)` voids Press cleanly.
+**Rule of Thumb:** Press **strictly on uncursed `Card 1 = Ace`** (`!= ♠ Curse rank`, `!= A♦` under Diamonds). Stop pressing right below `HFS` (`S >= 3`, or `>= 4` in a 2-card Junk seat), where a `+2`/`+4` loss triggers immediate `HFS` + tier `FP`. If your Ace + Card 2 still bricks into an unrescuable stiff, you can exit cleanly with `Fold (0)` before swapping.
 
 ### 4.2 Why Overbooking (`+1` Fee) Always Loses EV
 

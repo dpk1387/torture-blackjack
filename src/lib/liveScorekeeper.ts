@@ -255,7 +255,7 @@ export function previewPlayerRound(
       endScore,
       nextFloor: 0,
       nextArmed,
-      nextJunkBlind: hasInput ? false : Boolean(player.junkBlind),
+      nextJunkBlind: hasInput ? (isDealer ? Boolean(player.junkBlind) : false) : Boolean(player.junkBlind),
       fpEarned,
       nextForfeitsDone,
       hfTriggered: false,
@@ -373,8 +373,8 @@ export function previewPlayerRound(
     }
   }
 
-  // Step 3: Press (doubles Relative +/- modifiers; blocked at/below Standard Floor)
-  const pressAllowed = level === 3 && Boolean(entry.pressed) && player.score > standardFloor;
+  // Step 3: Press (doubles Relative +/- modifiers; blocked at any negative score < 0)
+  const pressAllowed = level === 3 && Boolean(entry.pressed) && player.score >= 0;
   if (pressAllowed) {
     relScore *= 2;
     parts.push('Press (×2 Rel)');
@@ -439,7 +439,7 @@ export function previewPlayerRound(
     endScore,
     nextFloor,
     nextArmed,
-    nextJunkBlind: hasInput ? false : Boolean(player.junkBlind),
+    nextJunkBlind: hasInput ? (isDealer ? Boolean(player.junkBlind) : false) : Boolean(player.junkBlind),
     fpEarned,
     nextForfeitsDone,
     hfTriggered,
